@@ -55,7 +55,7 @@ export function RevisionBar(props: {
         </span>
       }
       dataShot="revisions"
-      className="accent-bar accent-violet"
+      className="shrink-0"
       subtitle={
         props.sessionId === null
           ? '跑完一场才有改写建议'
@@ -222,7 +222,7 @@ export function RevisionBar(props: {
                             <td className="border border-ink-800 px-1.5 py-1 align-top text-ink-400">
                               {item.before === '' ? '（新增一行）' : item.before}
                             </td>
-                            <td className="border border-ink-800 px-1.5 py-1 align-top text-emerald-ink">{item.after}</td>
+                            <td className="border border-[var(--cx-hair)] px-1.5 py-1 align-top text-mint-400">{item.after}</td>
                           </tr>
                         ))}
                       </tbody>

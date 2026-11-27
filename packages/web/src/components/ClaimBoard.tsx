@@ -165,7 +165,7 @@ function SupplementBlock(props: {
         ) : null}
       </div>
       {has && !editing ? (
-        <p data-shot={'supplement-text-' + props.claimId} className="text-[12.5px] leading-relaxed text-mint-300">
+        <p data-shot={'supplement-text-' + props.claimId} className="text-[12.5px] leading-relaxed text-mint-400">
           {props.text}
         </p>
       ) : null}
@@ -176,14 +176,14 @@ function SupplementBlock(props: {
             rows={2}
             value={draft}
             placeholder="例如：日订单 30 万，峰值 QPS 5000。"
-            className="w-full resize-none rounded-md border border-ink-700 bg-ink-900/70 px-2 py-1.5 text-[12px] text-ink-100 outline-none focus:border-mint-400/60"
+            className="w-full resize-none rounded-md border border-[var(--cx-hair-strong)] bg-[var(--cx-surface)] px-2.5 py-1.5 text-[12px] text-ink-100 outline-none focus:border-mint-400/60"
             onChange={(event) => setDraft(event.target.value)}
           />
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               data-shot={'supplement-save-' + props.claimId}
-              className="flex cursor-pointer items-center gap-1 rounded-md border border-mint-400/40 px-2 py-0.5 text-[11.5px] text-mint-300 transition-colors hover:bg-mint-400/10"
+              className="flex cursor-pointer items-center gap-1 rounded-md border border-mint-400/40 px-2 py-0.5 text-[11.5px] text-mint-400 transition-colors hover:bg-mint-400/10"
               onClick={() => props.onSave?.(props.claimId, draft)}
             >
               <Icon name="check" size={11} />
@@ -457,41 +457,39 @@ export function ClaimBoard(props: {
   onSaveSupplement?: (claimId: string, text: string) => void;
   onDeleteSupplement?: (claimId: string) => void;
   supplementNoteFor?: (claimId: string) => string | null;
+  /** 嵌入一体化流式画布时不再套独立 Pane 与独立滚轮 */
+  embedded?: boolean;
 }) {
   const state = props.state;
   const notices = state.rejectedProbes;
+  const subtitle =
+    state.claims.length === 0
+      ? '还没有主张'
+      : String(state.claims.length) +
+        ' 条主张 · 已判定 ' +
+        String(state.claims.filter((c) => c.verdict !== null).length) +
+        ' 条';
+  const titleNode = (
+    <span className="flex items-center gap-2">
+      <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[7px] bg-violet-500/12 text-violet-400">
+        <Icon name="interview" size={14} />
+      </span>
+      <span className="truncate">主张与追问</span>
+    </span>
+  );
 
-  return (
-    <Pane
-      title={
-        <span className="flex items-center gap-2">
-          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[8px] bg-violet-500/15 text-violet-400">
-            <Icon name="interview" size={14} />
-          </span>
-          <span className="truncate">主张与追问</span>
-        </span>
-      }
-      dataShot="claims"
-      subtitle={
-        state.claims.length === 0
-          ? '还没有主张'
-          : String(state.claims.length) +
-            ' 条主张 · 已判定 ' +
-            String(state.claims.filter((c) => c.verdict !== null).length) +
-            ' 条'
-      }
-      bodyClassName="flex flex-col gap-3 p-3"
-    >
+  const body = (
+    <>
       {state.phase === 'idle' ? (
-        <div className="flex h-full flex-col items-center justify-center gap-4 px-6 py-10 text-center">
+        <div className="flex flex-col items-center justify-center gap-4 px-4 py-10 text-center">
           <span className="empty-art">
-            <Icon name="interview" size={26} />
+            <Icon name="interview" size={24} />
           </span>
-          <p className="text-base font-semibold text-ink-100">四条机制，一条一条看得见</p>
+          <p className="text-[15px] font-semibold text-ink-100">四条机制，一条一条看得见</p>
           <ul className="grid w-full max-w-2xl grid-cols-1 gap-2 text-left sm:grid-cols-2">
             {MECHANISMS.map((item) => (
               <li key={item.name} className="row">
-                <span className={'flex h-7 w-7 shrink-0 items-center justify-center self-start rounded-[8px] ' + item.box}>
+                <span className={'flex h-7 w-7 shrink-0 items-center justify-center self-start rounded-[7px] ' + item.box}>
                   <Icon name={item.icon} size={14} />
                 </span>
                 <span className="text-[12.5px] leading-relaxed text-ink-300">
@@ -575,6 +573,31 @@ export function ClaimBoard(props: {
           </ul>
         </div>
       )}
+    </>
+  );
+
+  if (props.embedded === true) {
+    return (
+      <section data-shot="claims" className="flex flex-col">
+        <header className="canvas-section-head">
+          <div className="min-w-0">
+            <h2 className="truncate text-[13.5px] font-semibold text-ink-100">{titleNode}</h2>
+            <p className="mt-0.5 truncate text-[11px] text-ink-400">{subtitle}</p>
+          </div>
+        </header>
+        <div className="flex flex-col gap-3 p-4">{body}</div>
+      </section>
+    );
+  }
+
+  return (
+    <Pane
+      title={titleNode}
+      dataShot="claims"
+      subtitle={subtitle}
+      bodyClassName="flex flex-col gap-3 p-3"
+    >
+      {body}
     </Pane>
   );
 }

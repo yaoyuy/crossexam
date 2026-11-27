@@ -12,12 +12,12 @@ import { MAX_BARS, overviewFactsOf } from '../overview.ts';
 function Bar(props: { label: string; title: string; solidHeight: number; judgedHeight: number }) {
   return (
     <div className="flex min-w-0 flex-1 flex-col items-center gap-1" title={props.title}>
-      <div className="flex h-12 w-full items-end justify-center gap-[2px]">
-        <div className="relative flex h-full w-2.5 items-end overflow-hidden rounded-sm bg-ink-800">
-          <div className="w-full rounded-sm bg-ember-500/70" style={{ height: props.judgedHeight + '%' }} />
+      <div className="flex h-12 w-full items-end justify-center gap-[3px]">
+        <div className="relative flex h-full w-2.5 items-end overflow-hidden rounded-sm border border-[var(--cx-hair)] bg-[var(--cx-surface-2)]">
+          <div className="w-full rounded-sm bg-[var(--color-ember-500)]/75" style={{ height: props.judgedHeight + '%' }} />
         </div>
-        <div className="relative flex h-full w-2.5 items-end overflow-hidden rounded-sm bg-ink-850">
-          <div className="w-full rounded-sm bg-emerald-500/70" style={{ height: props.solidHeight + '%' }} />
+        <div className="relative flex h-full w-2.5 items-end overflow-hidden rounded-sm border border-[var(--cx-hair)] bg-[var(--cx-surface-2)]">
+          <div className="w-full rounded-sm bg-[var(--color-mint-500)]/80" style={{ height: props.solidHeight + '%' }} />
         </div>
       </div>
       <span className="truncate text-[10px] text-ink-400">{props.label}</span>
@@ -30,10 +30,10 @@ export function OverviewBar(props: { view: HistoryOverview | null }) {
   // 一场都没跑时整块不出现：新用户第一眼看到的该是投料台，不是一排空柱子。
   if (facts === null || facts.empty) return null;
   return (
-    <div className="flex flex-col gap-1.5 border-t border-ink-800 pt-2.5" data-shot="overview">
+    <div className="flex flex-col gap-1.5 border-t border-[var(--cx-hair)] pt-2.5" data-shot="overview">
       <span className="flex items-center justify-between gap-2 text-[11px] text-ink-400">
         <span>这些场次加起来</span>
-        <span className="text-[10px] text-ink-400">最近 {String(Math.min(props.view?.window ?? 0, MAX_BARS))} 场见右侧</span>
+        <span className="text-[10px] text-ink-400">最近 {String(Math.min(props.view?.window ?? 0, MAX_BARS))} 场见下方</span>
       </span>
       <p className="text-[11.5px] leading-relaxed text-ink-200" data-shot="overview-headline">
         {facts.headline}

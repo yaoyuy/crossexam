@@ -1186,82 +1186,59 @@ export function App() {
 
   return (
     <div className="flex h-full flex-col">
-      <header className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-ink-800 bg-ink-950/70 px-4 py-3 backdrop-blur">
-        <div className="min-w-0">
-          <h1 className="text-[15px] font-semibold tracking-wide text-ink-100">
-            CrossExam 质询室
-            <span className="ml-2 text-[12px] font-normal text-ink-400">
-              多 Agent 对抗式面试沙盘 · 把简历放到火上烤一遍
+      <header className="flex min-h-[52px] shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-[var(--cx-hair)] bg-[var(--cx-surface)] px-4 py-2">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <span
+            aria-hidden="true"
+            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[7px] bg-ember-500/15 font-mono text-[12px] font-bold text-ember-400"
+          >
+            CX
+          </span>
+          <h1 className="flex items-baseline gap-2 truncate text-[14px] font-semibold tracking-tight text-ink-100">
+            <span>CrossExam 质询室</span>
+            <span className="hidden text-[12px] font-normal text-ink-400 2xl:inline">
+              多 Agent 对抗式面试沙盘
             </span>
           </h1>
-          <p className="text-[11px] text-ink-400">
-            提问必须锚定简历原文，追问有预算上限，判定可以被代码改写，整场可以离线回放。
-          </p>
         </div>
-        <div className="ml-auto flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            className="chip cursor-pointer transition-colors hover:border-ember-500 hover:text-ink-100"
-            onClick={() => setHelpOpen(true)}
-            title="四步上手、三种模式区别、隐私口径"
-            data-shot="help-open"
-          >
-            新手教程
-          </button>
-          <button
-            type="button"
-            className="chip cursor-pointer transition-colors hover:border-ember-500 hover:text-ink-100"
-            onClick={handleOpenGrowth}
-            title="这一场所在的版本链：每条主张改了几回、现在什么结论"
-            data-shot="growth-open"
-          >
-            成长档案
-          </button>
-          <button
-            type="button"
-            className="chip cursor-pointer transition-colors hover:border-ember-500 hover:text-ink-100"
-            onClick={handleToggleTheme}
-            title="切换深色 / 浅色配色，选择会记住"
-            data-shot="theme"
-          >
-            配色 {THEME_LABEL[theme]}
-          </button>
-          <Chip className={mode.className} title={health === null ? '' : health.cassetteDir}>
-            {mode.text}
-          </Chip>
+        <div className="ml-auto flex flex-wrap items-center gap-1.5">
           {telemetry === null ? null : (
-            <Chip title="模型调用次数与 token（回放模式下全部来自本地卡带）">
-              调用 {telemetry.calls} 次 · 回放 {telemetry.replayedCalls} · token{' '}
+            <Chip className="font-mono text-[11px]" title="模型调用次数与 token（回放模式下全部来自本地卡带）">
+              调用 {telemetry.calls} · 回放 {telemetry.replayedCalls} · token{' '}
               {numberText(telemetry.inputTokens + telemetry.outputTokens)}
             </Chip>
           )}
-          <Chip title="已呈现的事件条数">事件 {sandbox.eventCount}</Chip>
-          <Chip title="实际提出的追问条数">追问 {totalProbes(sandbox)}</Chip>
+          <Chip className="font-mono text-[11px]" title="已呈现的事件条数">
+            事件 {sandbox.eventCount}
+          </Chip>
+          <Chip className="font-mono text-[11px]" title="实际提出的追问条数">
+            追问 {totalProbes(sandbox)}
+          </Chip>
+          <Chip className={mode.className + ' hidden lg:inline-flex'} title={health === null ? '' : health.cassetteDir}>
+            {mode.text}
+          </Chip>
           {reportHref === null ? null : (
-            <span className="flex items-center gap-1.5">
-              <a className="btn px-2.5 py-1 text-[12px]" href={reportHref} download data-shot="report-md">
-                报告 .md
+            <span className="pill-group" role="group" aria-label="导出报告与台账">
+              <a href={reportHref} download data-shot="report-md" title="下载 Markdown 报告">
+                .md
               </a>
               <a
-                className="btn px-2.5 py-1 text-[12px]"
                 href={reportPrintHref ?? reportHref}
                 target="_blank"
                 rel="noreferrer"
                 title="打开可打印的报告页并调起打印对话框，选「另存为 PDF」即可"
                 data-shot="report-pdf"
               >
-                报告 PDF
+                PDF
               </a>
               <a
-                className="btn px-2.5 py-1 text-[12px]"
                 href={reportDocHref ?? reportHref}
                 title="真正的 Word 文件（.docx）：打开就能继续编辑"
                 data-shot="report-docx"
               >
-                报告 Word (.docx)
+                Word
               </a>
               <a
-                className="btn px-2.5 py-1 text-[12px]"
                 href={bundleHref ?? reportHref}
                 download
                 title="把这整场打成一个文件：报告 + 简历原文 + 改动 + 事件时间线。没有外链，对方断网也能打开"
@@ -1270,7 +1247,6 @@ export function App() {
                 打包分享
               </a>
               <a
-                className="btn px-2.5 py-1 text-[12px]"
                 href={ledgerHref ?? reportHref}
                 download
                 title="判定台账 Excel：主张、追问、对照、被拦下的各一张表，拿去逐条改简历"
@@ -1280,6 +1256,33 @@ export function App() {
               </a>
             </span>
           )}
+          <button
+            type="button"
+            className="chip cursor-pointer transition-colors hover:border-ember-500/60 hover:text-ink-100"
+            onClick={() => setHelpOpen(true)}
+            title="四步上手、三种模式区别、隐私口径"
+            data-shot="help-open"
+          >
+            新手教程
+          </button>
+          <button
+            type="button"
+            className="chip cursor-pointer transition-colors hover:border-ember-500/60 hover:text-ink-100"
+            onClick={handleOpenGrowth}
+            title="这一场所在的版本链：每条主张改了几回、现在什么结论"
+            data-shot="growth-open"
+          >
+            成长档案
+          </button>
+          <button
+            type="button"
+            className="chip cursor-pointer transition-colors hover:border-ember-500/60 hover:text-ink-100"
+            onClick={handleToggleTheme}
+            title="切换深色 / 浅色配色，选择会记住"
+            data-shot="theme"
+          >
+            配色 {THEME_LABEL[theme]}
+          </button>
         </div>
       </header>
 
@@ -1405,115 +1408,118 @@ export function App() {
           */}
           {page === 'interview' ? (
             <div
-              className="grid min-h-0 gap-3 lg:h-full lg:grid-cols-[210px_minmax(0,1fr)_minmax(0,430px)] 2xl:grid-cols-[300px_minmax(0,1fr)_minmax(0,660px)]"
+              className="grid min-h-0 gap-3 lg:h-full lg:grid-cols-[230px_minmax(0,1fr)_minmax(0,420px)] 2xl:grid-cols-[290px_minmax(0,1fr)_minmax(0,620px)]"
               data-shot="interview-columns"
             >
-              <aside className="flex min-h-0 flex-col gap-3" data-shot="col-rail">
-                <StageRail state={sandbox} panel={panel} health={health} contracts={contracts} onFocusClaim={handleFocusClaim} />
+              <aside className="flex min-h-0 flex-col" data-shot="col-rail">
+                <StageRail
+                  state={sandbox}
+                  panel={panel}
+                  health={health}
+                  runMode={runMode}
+                  contracts={contracts}
+                  onFocusClaim={handleFocusClaim}
+                />
               </aside>
 
-        {/*
-          中栏放三栏结论：谁被追问、追出了什么（主张与追问）／岗位要求对上了几条（要求对照）／
-          你还能反问什么（轮到你了）。三栏都能点，点的都是同一份原文。
-        */}
-        <div className="grid min-h-0 gap-3 lg:grid-rows-[minmax(0,3fr)_minmax(0,2fr)_minmax(0,2fr)]" data-shot="col-boards">
-          <ClaimBoard
-            state={sandbox}
-            onFocus={(anchor) => dispatch({ type: 'focus', anchor })}
-            onFocusJd={handleFocusJd}
-            requirementOf={requirementOf}
-            interviewerName={interviewerName}
-            chosen={chosen}
-            onToggleChoose={handleToggleChoose}
-            skippedReason={skippedReason}
-            supplements={supplements}
-            onSaveSupplement={handleSaveSupplement}
-            onDeleteSupplement={handleDeleteSupplement}
-            supplementNoteFor={supplementNoteFor}
-          />
-          <RequirementBoard
-            requirements={sandbox.requirements}
-            matches={sandbox.requirementMatches}
-            rejected={sandbox.requirementRejected}
-            summary={sandbox.requirementSummary}
-            jds={shownJds}
-            claimText={claimTextOf}
-            onFocusJd={handleFocusJd}
-            onFocusClaim={handleFocusClaim}
-          />
-          <CounterBoard
-            counters={sandbox.counters}
-            rejected={sandbox.counterRejected}
-            jds={shownJds}
-            onFocus={(anchor) => dispatch({ type: 'focus', anchor })}
-            onFocusJd={handleFocusJd}
-          />
-        </div>
+              {/*
+                中栏一体化垂直流式画布：彻底告别三层互相打架的小滚动条，
+                以清爽分组标题 + 极细 1px hairline 分隔「主张与追问 / 岗位要求对照 / 轮到你了」。
+              */}
+              <div
+                className="canvas-surface flex min-h-0 flex-col lg:overflow-y-auto"
+                data-shot="col-boards"
+              >
+                <ClaimBoard
+                  embedded
+                  state={sandbox}
+                  onFocus={(anchor) => dispatch({ type: 'focus', anchor })}
+                  onFocusJd={handleFocusJd}
+                  requirementOf={requirementOf}
+                  interviewerName={interviewerName}
+                  chosen={chosen}
+                  onToggleChoose={handleToggleChoose}
+                  skippedReason={skippedReason}
+                  supplements={supplements}
+                  onSaveSupplement={handleSaveSupplement}
+                  onDeleteSupplement={handleDeleteSupplement}
+                  supplementNoteFor={supplementNoteFor}
+                />
+                <RequirementBoard
+                  embedded
+                  requirements={sandbox.requirements}
+                  matches={sandbox.requirementMatches}
+                  rejected={sandbox.requirementRejected}
+                  summary={sandbox.requirementSummary}
+                  jds={shownJds}
+                  claimText={claimTextOf}
+                  onFocusJd={handleFocusJd}
+                  onFocusClaim={handleFocusClaim}
+                />
+                <CounterBoard
+                  embedded
+                  counters={sandbox.counters}
+                  rejected={sandbox.counterRejected}
+                  jds={shownJds}
+                  onFocus={(anchor) => dispatch({ type: 'focus', anchor })}
+                  onFocusJd={handleFocusJd}
+                />
+              </div>
 
-        {/*
-          右栏是两份原文并排：左边简历（可能已经换成改完的版本），右边岗位要求。
-          多 JD 之后，一条追问的锚点可能落在任何一边，所以两边都得看得见。
-        */}
-        <div className="flex min-h-0 flex-col gap-3" data-shot="col-material">
-          <div className="grid min-h-0 flex-1 gap-3 2xl:grid-cols-2">
-            <ResumePane
-              text={material.resumeText}
-              title={material.title}
-              focus={sandbox.focus}
-              hits={allAnchors(sandbox)}
-              revised={shownRevised}
-              tailored={shownTailored}
-              onShowOriginal={() => setViewing('original')}
-              onShowRevised={() => setViewing('revised')}
-            />
-            <JdPane
-              jds={shownJds}
-              activeId={activeJdId}
-              onPick={setActiveJdId}
-              focus={sandbox.jdFocus}
-              hits={jdHits}
-              onTailor={sandbox.sessionId === null || busy ? null : handleTailor}
-              tailoring={tailoring}
-            />
-          </div>
-          {/*
-            一岗一版：只在真的点过「按这个岗位出一版」之后才出现。
-            它摆在简历与 JD 原文下面、采纳改写上面——因是「这份简历 × 这份岗位」，
-            果是右边那一版筛过的正文，导出三件套一起都在这一栏里。
-          */}
-          {tailored === null || sandbox.sessionId === null ? null : (
-            <TailorBar
-              view={tailored}
-              sessionId={sandbox.sessionId}
-              showing={viewing === 'tailored'}
-              onShow={() => setViewing('tailored')}
-              onHide={() => setViewing(revised === null ? 'original' : 'revised')}
-            />
-          )}
-          <RevisionBar
-            sessionId={sandbox.sessionId}
-            revised={revised}
-            chosen={chosen}
-            candidates={acceptCandidates}
-            busy={revisionBusy}
-            note={revisionNote}
-            onToggle={handleToggleChoose}
-            onAcceptAll={() => setChosen(acceptAll(acceptCandidates))}
-            onClear={() => setChosen([])}
-            onSubmit={() => void handleAccept()}
-            onDiscard={() => void handleDiscardRevisions()}
-            onShowOriginal={() => setViewing('original')}
-            onRerun={revised === null || busy ? null : handleRerun}
-            rerunHint={
-              runMode === 'replay' && revised !== null
-                ? '离线回放只录了演示这一条路（一键示例 → 全部采纳那几条建议）。改过别处再点「改完再跑一遍」会找不到卡带，想试自己的改法就把模式切到「联网」。'
-                : null
-            }
-          />
-          {/*
-            「比上次」摆在采纳改写下面：它的因是「改完」，它的果是「这一版的判定」，
-            两栏挨着才看得出这是一条闭环。没有上一版时它整栏不渲染。
-          */}
+              {/*
+                右栏：安静优雅的文档阅读器（简历原文 + 岗位要求原文）与底部改写/版本闭环。
+              */}
+              <div className="flex min-h-0 flex-col gap-3 lg:overflow-y-auto" data-shot="col-material">
+                <div className="grid min-h-[280px] flex-1 gap-3 2xl:grid-cols-2">
+                  <ResumePane
+                    text={material.resumeText}
+                    title={material.title}
+                    focus={sandbox.focus}
+                    hits={allAnchors(sandbox)}
+                    revised={shownRevised}
+                    tailored={shownTailored}
+                    onShowOriginal={() => setViewing('original')}
+                    onShowRevised={() => setViewing('revised')}
+                  />
+                  <JdPane
+                    jds={shownJds}
+                    activeId={activeJdId}
+                    onPick={setActiveJdId}
+                    focus={sandbox.jdFocus}
+                    hits={jdHits}
+                    onTailor={sandbox.sessionId === null || busy ? null : handleTailor}
+                    tailoring={tailoring}
+                  />
+                </div>
+                {tailored === null || sandbox.sessionId === null ? null : (
+                  <TailorBar
+                    view={tailored}
+                    sessionId={sandbox.sessionId}
+                    showing={viewing === 'tailored'}
+                    onShow={() => setViewing('tailored')}
+                    onHide={() => setViewing(revised === null ? 'original' : 'revised')}
+                  />
+                )}
+                <RevisionBar
+                  sessionId={sandbox.sessionId}
+                  revised={revised}
+                  chosen={chosen}
+                  candidates={acceptCandidates}
+                  busy={revisionBusy}
+                  note={revisionNote}
+                  onToggle={handleToggleChoose}
+                  onAcceptAll={() => setChosen(acceptAll(acceptCandidates))}
+                  onClear={() => setChosen([])}
+                  onSubmit={() => void handleAccept()}
+                  onDiscard={() => void handleDiscardRevisions()}
+                  onShowOriginal={() => setViewing('original')}
+                  onRerun={revised === null || busy ? null : handleRerun}
+                  rerunHint={
+                    runMode === 'replay' && revised !== null
+                      ? '离线回放只录了演示这一条路（一键示例 → 全部采纳那几条建议）。改过别处再点「改完再跑一遍」会找不到卡带，想试自己的改法就把模式切到「联网」。'
+                      : null
+                  }
+                />
                 <CompareBar view={compare} onOpenGrowth={handleOpenGrowth} />
               </div>
             </div>

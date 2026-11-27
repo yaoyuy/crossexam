@@ -3,8 +3,7 @@ import { buildSegments, describeRange } from '../highlight.ts';
 import type { Anchor } from '../api.ts';
 import { spanRanges } from '../revisions.ts';
 import type { RevisedResume } from '../revisions.ts';
-import type { Accent } from '../pages.ts';
-import { Empty, Pane, Stat } from './Bits.tsx';
+import { Empty, Pane } from './Bits.tsx';
 import { Icon } from './Icon.tsx';
 
 /**
@@ -56,24 +55,22 @@ export function ResumePane(props: {
   let focusAssigned = false;
 
   const heading = tailored !== null ? '这一版（按岗位筛）' : revised === null ? '简历原文' : '改完的简历';
-  const accent: Accent = revised === null ? 'sky' : 'mint';
-  /** 头部那排数字：三种视图各自该看什么，就在这一行里说清楚 */
-  const stats: { label: string; value: number; accent: Accent }[] =
+  const metaItems: { label: string; value: number }[] =
     tailored !== null
       ? [
-          { label: '字数', value: tailored.text.length, accent: 'mint' },
-          { label: '留下段', value: tailored.keptSegments, accent: 'mint' },
-          { label: '去掉段', value: tailored.droppedSegments, accent: 'slate' },
+          { label: '字数', value: tailored.text.length },
+          { label: '留下段', value: tailored.keptSegments },
+          { label: '去掉段', value: tailored.droppedSegments },
         ]
       : revised === null
         ? [
-            { label: '字数', value: props.text.length, accent: 'sky' },
-            { label: '被引用', value: props.hits.length, accent: 'sky' },
+            { label: '字数', value: props.text.length },
+            { label: '被引用', value: props.hits.length },
           ]
         : [
-            { label: '字数', value: revised.text.length, accent: 'mint' },
-            { label: '改动', value: revised.applied.length, accent: 'mint' },
-            { label: '被引用', value: props.hits.length, accent: 'slate' },
+            { label: '字数', value: revised.text.length },
+            { label: '改动', value: revised.applied.length },
+            { label: '被引用', value: props.hits.length },
           ];
 
   return (
@@ -85,7 +82,6 @@ export function ResumePane(props: {
         </span>
       }
       dataShot="resume"
-      className={'accent-bar accent-' + accent}
       subtitle={
         props.text.length === 0
           ? '还没有材料'
@@ -144,28 +140,31 @@ export function ResumePane(props: {
         />
       ) : (
         <div className="flex flex-col">
-          <div className="sticky top-0 z-10 border-b border-ink-800/70 bg-ink-900/90 px-3 py-2.5 backdrop-blur">
-            <div className={'grid gap-2 ' + (stats.length === 3 ? 'grid-cols-3' : 'grid-cols-2')}>
-              {stats.map((item) => (
-                <Stat key={item.label} label={item.label} value={item.value} accent={item.accent} />
+          <div className="sticky top-0 z-10 flex flex-wrap items-center justify-between gap-2 border-b border-[var(--cx-hair)] bg-[var(--cx-surface)] px-4 py-2 text-[11px] text-ink-400">
+            <div className="flex flex-wrap items-center gap-3 font-mono">
+              {metaItems.map((item) => (
+                <span key={item.label}>
+                  {item.label}{' '}
+                  <strong className="font-semibold text-ink-200">{String(item.value)}</strong>
+                </span>
               ))}
             </div>
             {tailored !== null ? null : (
-              <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10.5px] text-ink-400">
+              <div className="flex flex-wrap items-center gap-3 text-[10.5px]">
                 <span className="flex items-center gap-1">
-                  <span className="inline-block h-2.5 w-2.5 rounded-[3px] bg-ember-500/35" />
-                  被追问过的原文
+                  <span className="inline-block h-2 w-2 rounded-[2px] bg-ember-500/45" />
+                  被追问
                 </span>
                 {revised === null ? null : (
                   <span className="flex items-center gap-1">
-                    <span className="inline-block h-2.5 w-2.5 rounded-[3px] bg-mint-500/35" />
-                    已经改过的段落
+                    <span className="inline-block h-2 w-2 rounded-[2px] bg-mint-500/45" />
+                    已改写
                   </span>
                 )}
               </div>
             )}
           </div>
-          <div className="px-4 py-3">
+          <div className="px-4 py-3.5">
             {props.focus === null ? null : (
               <p className="mb-2 flex items-center gap-1.5 rounded-[8px] bg-ember-500/10 px-2 py-1 text-[11px] text-ember-400">
                 <Icon name="target" size={12} />

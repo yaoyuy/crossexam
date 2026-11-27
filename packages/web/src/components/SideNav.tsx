@@ -3,14 +3,7 @@ import type { PageId } from '../pages.ts';
 import { Icon } from './Icon.tsx';
 
 /**
- * 左侧栏：六个页面各占一格。
- *
- * 为什么值得单独做成导航：原来一屏里同时塞着投料、实时直播、判定、原文、改写、
- * 历史、设置，第一次用的人得先猜「该从哪儿下手」。分开之后每一页只回答一个问题。
- * 小屏（窄于 xl）横向排一行，宽屏竖着摆在左边。
- *
- * P16 起每项带图标与强调色：图标的颜色跟着页面走（投料台天蓝、质询台紫……），
- * 与页面里卡片的左侧色条是同一套 accent，翻页时不会「换了地方像换了产品」。
+ * 左侧栏：极简 Linear 风格侧边导航，六个页面各占一格。
  */
 export function SideNav(props: {
   page: PageId;
@@ -21,11 +14,11 @@ export function SideNav(props: {
   const badges = props.badges ?? {};
   return (
     <nav
-      className="flex shrink-0 gap-1 overflow-x-auto border-b border-ink-800 bg-ink-950/50 p-2 xl:w-[186px] xl:flex-col xl:gap-0.5 xl:overflow-visible xl:border-b-0 xl:border-r xl:p-3"
+      className="flex shrink-0 gap-1 overflow-x-auto border-b border-[var(--cx-hair)] bg-[var(--cx-surface)] px-2.5 py-2 xl:w-[196px] xl:flex-col xl:gap-0.5 xl:overflow-visible xl:border-b-0 xl:border-r xl:px-2.5 xl:py-3"
       data-shot="nav"
       aria-label="页面导航"
     >
-      <p className="nav-group hidden xl:block">页面</p>
+      <p className="nav-group hidden xl:block">工作区</p>
       {PAGE_ITEMS.map((item) => {
         const active = item.id === props.page;
         const badge = badges[item.id];
@@ -39,13 +32,15 @@ export function SideNav(props: {
             className={'nav-item ' + (active ? 'nav-item-on ' : '') + 'shrink-0 xl:shrink'}
             onClick={() => props.onPick(item.id)}
           >
-            <Icon name={item.icon} size={17} className={'nav-ico accent-' + item.accent} />
+            <Icon name={item.icon} size={15} className={'nav-ico accent-' + item.accent} />
             <span className="whitespace-nowrap">{item.label}</span>
             {badge === undefined ? null : (
               <span
                 className={
-                  'ml-auto hidden rounded-full px-1.5 font-mono text-[10.5px] leading-[16px] xl:inline-block ' +
-                  (active ? 'bg-ember-500/20 text-ember-300' : 'bg-ink-800 text-ink-400')
+                  'ml-auto hidden rounded px-1.5 py-0.5 font-mono text-[10px] leading-none xl:inline-block ' +
+                  (active
+                    ? 'bg-ember-500/15 text-ember-400'
+                    : 'bg-[var(--cx-surface-2)] text-ink-400')
                 }
               >
                 {badge}
@@ -54,9 +49,9 @@ export function SideNav(props: {
           </button>
         );
       })}
-      <p className="mt-auto hidden px-2.5 pb-1 pt-3 text-[10.5px] leading-relaxed text-ink-400 xl:block">
-        全部数据只在本机
-      </p>
+      <div className="mt-auto hidden border-t border-[var(--cx-hair)] px-2.5 pt-3 xl:block">
+        <p className="text-[11px] leading-relaxed text-ink-500">本地优先 · 数据留在你的设备</p>
+      </div>
     </nav>
   );
 }

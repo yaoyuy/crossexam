@@ -8,7 +8,7 @@ import {
   STAGE_LABEL,
   VERDICT_LABEL,
 } from '../labels.ts';
-import type { ContractView, HealthInfo } from '../api.ts';
+import type { ContractView, HealthInfo, LlmMode } from '../api.ts';
 import { consistencyNote, contractLines } from '../contract.ts';
 import type { SandboxState } from '../state.ts';
 import {
@@ -94,10 +94,18 @@ function probeCountOf(state: SandboxState, interviewerId: string): number {
  * 谁在问、问到哪一步、判定分布如何，以及被机制拦下来的东西。
  * 比赛评分里「思考可视化」是明写的加分项，所以这里不做折叠隐藏。
  */
+const RUN_MODE_LABEL: Record<LlmMode, string> = {
+  replay: '离线回放',
+  live: '联网直连',
+  record: '联网录制',
+};
+
 export function StageRail(props: {
   state: SandboxState;
   panel: string[];
   health: HealthInfo | null;
+  /** 当前所选运行模式（逐场可切换，优先于服务端启动模式展示） */
+  runMode?: LlmMode;
   contracts: ContractView[] | null;
   /** 点一下短板名单里的主张，右栏简历滚到它的原文位置 */
   onFocusClaim?: (claimId: string) => void;
@@ -454,7 +462,7 @@ export function StageRail(props: {
               <p className="text-[11px] text-ink-400">
                 最该先补的 {plan.weakest.length} 处（点一下在简历原文里定位）：
               </p>
-              {plan.weakest.map((item) => (
+              {plan.weakest.map((item, index) => (
                 <button
                   key={item.id}
                   type="button"
@@ -463,8 +471,8 @@ export function StageRail(props: {
                   onClick={() => props.onFocusClaim?.(item.id)}
                   className="row w-full text-left"
                 >
-                  <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[7px] bg-ember-500/15 font-mono text-[10px] font-semibold text-ember-300">
-                    {String(plan.weakest.length - plan.weakest.indexOf(item))}
+                  <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[6px] bg-ember-500/15 font-mono text-[10.5px] font-semibold text-ember-400">
+                    {String(index + 1)}
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="flex items-center gap-1.5 text-[12px] leading-relaxed text-ink-200">
@@ -534,9 +542,9 @@ export function StageRail(props: {
       <ErrorNotes errors={state.errors} />
 
       {props.health === null ? null : (
-        <p className="mt-auto flex items-center gap-1.5 text-[11px] leading-relaxed text-ink-400">
+        <p className="mt-auto flex items-center gap-1.5 border-t border-[var(--cx-hair)] pt-2.5 text-[11px] leading-relaxed text-ink-400">
           <Icon name="monitor" size={11} />
-          运行方式：{props.health.runMode}
+          运行模式：{props.runMode === undefined ? props.health.runMode : RUN_MODE_LABEL[props.runMode]}
           {' · '}
           模型：{props.health.model}
         </p>

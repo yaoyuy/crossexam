@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { buildSegments, describeRange } from '../highlight.ts';
 import type { Anchor, JobDescription } from '../api.ts';
-import { Empty, Note, Pane, Stat } from './Bits.tsx';
+import { Empty, Note, Pane } from './Bits.tsx';
 import { Icon } from './Icon.tsx';
 
 /**
@@ -50,7 +50,7 @@ export function JdPane(props: {
           </span>
         }
         dataShot='jd'
-        className={'accent-bar accent-teal ' + (props.className ?? '')}
+        className={props.className ?? ''}
         subtitle='还没有上传 JD'
         bodyClassName='p-0'
       >
@@ -75,7 +75,7 @@ export function JdPane(props: {
         </span>
       }
       dataShot='jd'
-      className={'accent-bar accent-teal ' + (props.className ?? '')}
+      className={props.className ?? ''}
       subtitle={
         active.title +
         ' · ' +
@@ -119,35 +119,34 @@ export function JdPane(props: {
       bodyClassName='p-0'
     >
       <div className='flex flex-col'>
-        <div className='sticky top-0 z-10 border-b border-ink-800/70 bg-ink-900/90 px-3 py-2.5 backdrop-blur'>
-          <div className='grid grid-cols-2 gap-2'>
-            <Stat label='字数' value={active.text.length} accent='sky' />
-            <Stat
-              label='抽出要求'
-              value={props.hits.length}
-              hint={props.hits.length === 0 ? '还没抽' : '每条都锚在这份原文上'}
-              accent={props.hits.length === 0 ? 'slate' : 'sky'}
-            />
-          </div>
-          <div className='mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10.5px] text-ink-400'>
-            <span className='flex items-center gap-1'>
-              <span className='inline-block h-2.5 w-2.5 rounded-[3px] bg-ember-500/35' />
-              被抽成要求的位置
-            </span>
-            <span className='flex items-center gap-1'>
-              <Icon name='layers' size={11} />
-              {props.jds.length > 1 ? '共 ' + String(props.jds.length) + ' 份 JD，上面可切换' : '这一场只用这一份 JD'}
-            </span>
+        <div className='sticky top-0 z-10 flex flex-col gap-2 border-b border-[var(--cx-hair)] bg-[var(--cx-surface)] px-4 py-2 text-[11px] text-ink-400'>
+          <div className='flex flex-wrap items-center justify-between gap-2'>
+            <div className='flex flex-wrap items-center gap-3 font-mono'>
+              <span>
+                字数 <strong className='font-semibold text-ink-200'>{String(active.text.length)}</strong>
+              </span>
+              <span>
+                抽出要求 <strong className='font-semibold text-ink-200'>{String(props.hits.length)}</strong>
+              </span>
+            </div>
+            <div className='flex flex-wrap items-center gap-3 text-[10.5px]'>
+              <span className='flex items-center gap-1'>
+                <span className='inline-block h-2 w-2 rounded-[2px] bg-ember-500/45' />
+                要求原文
+              </span>
+              <span className='flex items-center gap-1'>
+                <Icon name='layers' size={11} />
+                {props.jds.length > 1 ? '共 ' + String(props.jds.length) + ' 份 JD' : '单份 JD'}
+              </span>
+            </div>
           </div>
           {props.hits.length > 0 ? null : (
-            <div className='mt-2'>
-              <Note tone='info' icon='bulb'>
-                这份岗位还没被抽成要求：跑完一场之后，每条要求都会锚回这里的某一句原文，点它就能跳回去。
-              </Note>
-            </div>
+            <Note tone='info' icon='bulb'>
+              这份岗位还没被抽成要求：跑完一场之后，每条要求都会锚回这里的某一句原文，点它就能跳回去。
+            </Note>
           )}
         </div>
-        <div className='px-4 py-3'>
+        <div className='px-4 py-3.5'>
           {props.focus === null ? null : (
             <p className='mb-2 flex items-center gap-1.5 rounded-[8px] bg-ember-500/10 px-2 py-1 text-[11px] text-ember-400'>
               <Icon name='target' size={12} />

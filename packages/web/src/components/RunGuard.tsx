@@ -4,11 +4,7 @@ import { Icon } from './Icon.tsx';
 import type { LlmMode } from '../api.ts';
 
 /**
- * 顶部模式横幅：永远说清两件事——这一场怎么跑、里面有没有合成数据。
- *
- * 为什么单独拉一条横幅而不是复用头部那枚 chip：chip 只有六个字，放不下
- * 「离线时只有内置演示简历有卡带」这句关键前提；而这句前提正是评委贴自己简历时
- * 最会撞上的那堵墙。合成条数同理：它不能藏在某个抽屉里，必须常驻可见。
+ * 顶部单行模式状态条：轻巧精致，永远说清两件事——这一场怎么跑、里面有没有合成数据。
  */
 export function ModeBanner(props: {
   /** 还没连上服务端时是 null */
@@ -24,45 +20,51 @@ export function ModeBanner(props: {
   const offline = mode === 'replay';
   const headline =
     mode === null
-      ? '正在连接本地服务…'
+      ? '连接服务中'
       : offline
         ? '离线回放'
         : mode === 'record'
-          ? '真实调用 · 联网录制'
-          : '真实调用 · 联网直连';
+          ? '联网录制'
+          : '联网直连';
   const detail =
     mode === null
-      ? '界面正在读服务端的运行模式与卡带目录。'
+      ? '正在读取服务端的运行模式与卡带目录…'
       : offline
-        ? '这一场不联网、不需要 API Key：只重放仓库里录好的卡带。内置演示简历有卡带；自己贴的简历没有卡带，跑下去会由离线兜底按提示词合成（不是真实模型的判断，条数见右侧）。'
+        ? '不联网、免 API Key，重放内置演示卡带；自建简历走离线兜底合成（非真实模型判断）。'
         : mode === 'record'
-          ? '这一场真调模型，并把提示词与回复存成新卡带：下次可以离线原样重演。'
+          ? '真调模型并存成新卡带，下次可离线原样重演。'
           : props.live !== undefined && !props.live.ready
-            ? '这一场真调模型，但服务端还没读到 ' + props.live.missing.join('、') + '：现在跑会报「还没配好」。'
-            : '这一场真调模型：调用次数与 token 都记在顶部仪表里。';
-  const tone =
+            ? '服务端未配置 ' + props.live.missing.join('、') + '，需配置后方可直连模型。'
+            : '真调模型运行，调用次数与 token 实时计入顶栏。';
+  const dotTone =
+    mode === null
+      ? 'bg-ink-500'
+      : offline
+        ? 'bg-mint-500'
+        : props.live !== undefined && !props.live.ready
+          ? 'bg-amber-ink'
+          : 'bg-ember-500';
+  const textTone =
     mode === null
       ? 'text-ink-400'
       : offline
         ? 'text-mint-400'
         : props.live !== undefined && !props.live.ready
           ? 'text-amber-ink'
-          : 'text-ember-300';
+          : 'text-ember-400';
 
-  // 合成条数三态：说了几条 / 说了 0 条 / 没说。三态必须分开显示——
-  // 把「没说」当 0 显示，等于替服务端保证这一场全是模型真实产出。
   const synthText =
     props.synthesized === null
-      ? '合成数据：服务端未标注'
+      ? '合成数据：未标注'
       : props.synthesized > 0
         ? '本场含 ' + String(props.synthesized) + ' 条合成兜底数据'
-        : '本场没有合成兜底数据';
+        : '无合成兜底数据';
   const synthTone =
     props.synthesized === null
-      ? 'border-ink-700 text-ink-400'
+      ? 'text-ink-400'
       : props.synthesized > 0
-        ? 'border-amber-ink/40 text-amber-ink'
-        : 'border-mint-500/40 text-mint-400';
+        ? 'border-amber-ink/35 bg-amber-ink/10 text-amber-ink'
+        : 'border-mint-500/30 bg-mint-500/8 text-mint-400';
   const synthTitle =
     props.synthesized === null
       ? '这一版服务端还没有回报合成条数：界面不替它保证「全是模型真实产出」'
@@ -72,17 +74,20 @@ export function ModeBanner(props: {
 
   return (
     <div
-      className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-ink-800 bg-ink-900/40 px-4 py-2 text-[12px]"
+      className="flex min-h-[34px] shrink-0 items-center gap-3 border-b border-[var(--cx-hair)] bg-[var(--cx-surface-subtle)] px-4 py-1 text-[11.5px]"
       data-shot="mode-banner"
       title={props.cassetteDir ?? ''}
     >
-      <span className={'inline-flex items-center gap-1.5 font-semibold ' + tone}>
-        <Icon name={mode === null ? 'info' : offline ? 'check' : 'alert'} size={13} />
+      <span className={'inline-flex shrink-0 items-center gap-1.5 font-medium ' + textTone}>
+        <span aria-hidden="true" className={'h-1.5 w-1.5 rounded-full ' + dotTone} />
         {headline}
       </span>
-      <span className="min-w-0 flex-1 text-ink-400">{detail}</span>
+      <span aria-hidden="true" className="h-3 w-px shrink-0 bg-[var(--cx-hair-strong)]" />
+      <span className="min-w-0 flex-1 truncate text-ink-400" title={detail}>
+        {detail}
+      </span>
       {mode === null ? null : (
-        <span className={'chip ' + synthTone} data-shot="synth-note" title={synthTitle}>
+        <span className={'chip shrink-0 py-0 text-[11px] ' + synthTone} data-shot="synth-note" title={synthTitle}>
           {synthText}
         </span>
       )}
@@ -92,22 +97,13 @@ export function ModeBanner(props: {
 
 /**
  * 开跑前的离线预检闸门。
- *
- * 只在「预检说这一场没有卡带」时出现。它不是拦路石，而是开跑前的一次知情选择：
- * 服务端现在会用离线兜底把没录过的响应合成出来，跑是跑得完的，代价是那一场里
- * 有一部分结论不是真实模型给的。所以这里既不吓唬人「跑不了」，也不让人稀里糊涂地跑：
- * 换演示简历、去配 Key、以及「我知道会用合成，照样跑」三条路都摆出来。
- * 第三个出口必须有——预检只是一次快速判断，判错了不能把人锁死。
  */
 export function PrecheckGate(props: {
   mode: LlmMode;
-  /** 服务端给的一句话：有就优先显示，没有用界面自己组织的口径 */
   message?: string;
-  /** 演示简历加载好了没：没好时第一个按钮是灰的 */
   demoReady: boolean;
   onUseDemo: () => void;
   onRunAnyway: () => void;
-  /** 切到联网直连。服务端没配 Key 时不给这个按钮——切了也跑不起来 */
   onSwitchLive: (() => void) | null;
 }) {
   const [stepsOpen, setStepsOpen] = useState(false);
@@ -118,63 +114,68 @@ export function PrecheckGate(props: {
     : '服务端说这一场缺必要的配置。';
   return (
     <div
-      className="rounded-xl border border-amber-ink/40 bg-amber-ink/10 p-3 text-[12px] text-amber-ink"
+      className="rounded-[10px] border border-amber-ink/35 bg-amber-ink/8 p-3.5 text-[12px] text-amber-ink"
       data-shot="precheck-gate"
     >
-      <p className="font-semibold">{title}</p>
-      <p className="mt-1 opacity-90">{props.message ?? fallback}</p>
-      <div className="mt-2 flex flex-wrap items-center gap-1.5">
-        <button
-          type="button"
-          className="btn px-2.5 py-1 text-[12px]"
-          disabled={!props.demoReady}
-          onClick={props.onUseDemo}
-          data-shot="gate-use-demo"
-          title="换成内置演示简历并立刻跑一遍：它是唯一录过卡带的材料"
-        >
-          用演示简历跑一遍
-        </button>
-        <button
-          type="button"
-          className="btn px-2.5 py-1 text-[12px]"
-          onClick={() => setStepsOpen(!stepsOpen)}
-          data-shot="gate-live-config"
-          title="用你自己的模型跑这一场：三步，五分钟内能配上"
-        >
-          配一个 API Key 走真实模型
-        </button>
-        <button
-          type="button"
-          className="btn px-2.5 py-1 text-[12px] opacity-80"
-          onClick={props.onRunAnyway}
-          data-shot="gate-run-anyway"
-          title="知道这一场会用离线兜底合成，仍然要跑：预检只是一次快速判断，判错了不该把你锁在原地"
-        >
-          仍然跑这一场（走离线兜底）
-        </button>
-      </div>
-      {stepsOpen ? (
-        <div className="mt-2 rounded-lg border border-amber-ink/30 bg-ink-950/50 p-2 text-ink-300" data-shot="gate-live-steps">
-          <p className="opacity-90">配好之后这一场就真调模型；README 的「想联网跑真实模型」一节是同一套步骤。</p>
-          <ol className="mt-1 list-decimal pl-4 opacity-90">
-            {LIVE_CONFIG_STEPS.map((step) => (
-              <li key={step}>{step}</li>
-            ))}
-          </ol>
-          {props.onSwitchLive === null ? (
-            <p className="mt-1 opacity-75">服务端还没读到 Key：重启 npm run dev 之后这个按钮才会出现。</p>
-          ) : (
+      <div className="flex items-start gap-2">
+        <Icon name="alert" size={15} className="mt-0.5 shrink-0" />
+        <div className="min-w-0 flex-1">
+          <p className="font-semibold">{title}</p>
+          <p className="mt-1 leading-relaxed text-ink-300">{props.message ?? fallback}</p>
+          <div className="mt-2.5 flex flex-wrap items-center gap-2">
             <button
               type="button"
-              className="btn mt-1.5 px-2.5 py-1 text-[12px]"
-              onClick={props.onSwitchLive}
-              data-shot="gate-switch-live"
+              className="btn btn-primary px-3 py-1 text-[12px]"
+              disabled={!props.demoReady}
+              onClick={props.onUseDemo}
+              data-shot="gate-use-demo"
+              title="换成内置演示简历并立刻跑一遍：它是唯一录过卡带的材料"
             >
-              已经配好了，切到联网直连
+              用演示简历跑一遍
             </button>
-          )}
+            <button
+              type="button"
+              className="btn px-2.5 py-1 text-[12px]"
+              onClick={() => setStepsOpen(!stepsOpen)}
+              data-shot="gate-live-config"
+              title="用你自己的模型跑这一场：三步，五分钟内能配上"
+            >
+              配一个 API Key 走真实模型
+            </button>
+            <button
+              type="button"
+              className="btn btn-quiet px-2.5 py-1 text-[12px] text-ink-300"
+              onClick={props.onRunAnyway}
+              data-shot="gate-run-anyway"
+              title="知道这一场会用离线兜底合成，仍然要跑：预检只是一次快速判断，判错了不该把你锁在原地"
+            >
+              仍然跑这一场（走离线兜底）
+            </button>
+          </div>
+          {stepsOpen ? (
+            <div className="mt-2.5 rounded-lg border border-[var(--cx-hair)] bg-[var(--cx-surface)] p-2.5 text-ink-300" data-shot="gate-live-steps">
+              <p className="text-[11.5px] text-ink-400">配好之后这一场就真调模型；README 的「想联网跑真实模型」一节是同一套步骤。</p>
+              <ol className="mt-1.5 list-decimal space-y-0.5 pl-4 text-[11.5px]">
+                {LIVE_CONFIG_STEPS.map((step) => (
+                  <li key={step}>{step}</li>
+                ))}
+              </ol>
+              {props.onSwitchLive === null ? (
+                <p className="mt-1.5 text-[11px] text-ink-400">服务端还没读到 Key：重启 npm run dev 之后这个按钮才会出现。</p>
+              ) : (
+                <button
+                  type="button"
+                  className="btn mt-2 px-2.5 py-1 text-[12px]"
+                  onClick={props.onSwitchLive}
+                  data-shot="gate-switch-live"
+                >
+                  已经配好了，切到联网直连
+                </button>
+              )}
+            </div>
+          ) : null}
         </div>
-      ) : null}
+      </div>
     </div>
   );
 }

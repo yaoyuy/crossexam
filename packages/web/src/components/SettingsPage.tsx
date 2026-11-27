@@ -82,9 +82,10 @@ export function SettingsPage(props: {
 
       <Pane title="无障碍现状（如实说明）" dataShot="settings-a11y">
         <p className="text-[11.5px] leading-relaxed text-ink-400">
-          界面用了语义化标签与 aria 属性，但还没做完整的键盘优先导航与读屏器逐屏核对；
-          表单控件都能用 Tab 走到，弹层也标了 role=dialog，但没有做焦点陷阱。
-          这一条写在「还没做的事」清单里，没有假装已完成。
+          界面使用语义化标签、aria 属性与可见焦点环；所有弹层（新手向导、教程、成长档案、面试官工作室）均通过
+          <span className="mx-1 font-mono text-[11px] text-ink-300">useModal</span>
+          实现了栈式焦点陷阱（Tab / Shift+Tab 循环）、Escape 关闭与关闭后焦点归还至触发元素。
+          尚未完成读屏器（NVDA / VoiceOver）逐屏语音核对，仍列在待完善清单中。
         </p>
       </Pane>
     </div>
