@@ -16,13 +16,14 @@ function install(name: string, value: unknown): void {
 }
 
 describe('配色主题', () => {
-  it('只认 light，其余一律回默认', () => {
+  it('默认浅色，只认 dark 其余一律回默认', () => {
+    expect(DEFAULT_THEME).toBe('light');
     expect(parseTheme('light')).toBe('light');
     expect(parseTheme('dark')).toBe('dark');
     expect(parseTheme(null)).toBe(DEFAULT_THEME);
     expect(parseTheme(undefined)).toBe(DEFAULT_THEME);
     expect(parseTheme('')).toBe(DEFAULT_THEME);
-    expect(parseTheme('LIGHT')).toBe(DEFAULT_THEME);
+    expect(parseTheme('DARK')).toBe(DEFAULT_THEME);
     expect(parseTheme('{}')).toBe(DEFAULT_THEME);
   });
 
@@ -41,11 +42,11 @@ describe('配色主题', () => {
     expect(readStoredTheme()).toBe(DEFAULT_THEME);
   });
 
-  it('读得出上一次存的浅色', () => {
+  it('读得出上一次存的深色', () => {
     install('localStorage', {
-      getItem: (key: string) => (key === THEME_STORAGE_KEY ? 'light' : null),
+      getItem: (key: string) => (key === THEME_STORAGE_KEY ? 'dark' : null),
     });
-    expect(readStoredTheme()).toBe('light');
+    expect(readStoredTheme()).toBe('dark');
   });
 
   it('localStorage 读的时候抛异常也回默认，不把界面带崩', () => {

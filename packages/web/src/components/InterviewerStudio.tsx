@@ -173,7 +173,7 @@ export function InterviewerStudio(props: {
   return (
     <div
       ref={modalRef}
-      className="fixed inset-0 z-50 flex items-start justify-center overflow-auto bg-ink-950/80 p-4 backdrop-blur-sm"
+      className="cx-sheet-backdrop fixed inset-0 z-50 flex items-start justify-center overflow-auto p-4 sm:p-6"
       data-shot="studio"
       role="dialog"
       aria-modal="true"
@@ -181,7 +181,7 @@ export function InterviewerStudio(props: {
       onClick={props.onClose}
     >
       <section
-        className="card accent-bar accent-ember my-4 w-full max-w-4xl p-5"
+        className="cx-sheet my-4 w-full max-w-4xl rounded-3xl p-6"
         onClick={(event) => event.stopPropagation()}
       >
         <header className="flex flex-wrap items-center gap-2">
@@ -194,7 +194,7 @@ export function InterviewerStudio(props: {
           </div>
           <button
             type="button"
-            className="btn btn-quiet ml-auto px-2.5 py-1 text-[12px]"
+            className="btn btn-quiet btn-pill ml-auto px-3 py-1.5 text-[12px]"
             onClick={props.onClose}
             data-shot="studio-close"
           >

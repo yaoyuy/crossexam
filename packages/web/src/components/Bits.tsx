@@ -37,7 +37,7 @@ export function PageHead(props: {
 export function IconTile(props: { icon: IconName; accent?: Accent; size?: number }) {
   return (
     <span
-      className={'inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] ' + accentBox(props.accent ?? 'ember')}
+      className={'inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ' + accentBox(props.accent ?? 'ember')}
     >
       <Icon name={props.icon} size={props.size ?? 16} />
     </span>
@@ -46,12 +46,12 @@ export function IconTile(props: { icon: IconName; accent?: Accent; size?: number
 
 /** 图标底色的三种例子都写成静态类名，Tailwind 才不会把动态拼出来的类名扫掉 */
 function accentBox(accent: Accent): string {
-  if (accent === 'sky') return 'bg-sky-500/15 text-sky-400';
-  if (accent === 'violet') return 'bg-violet-500/15 text-violet-400';
-  if (accent === 'mint') return 'bg-mint-500/15 text-mint-400';
-  if (accent === 'teal') return 'bg-teal-500/15 text-teal-400';
-  if (accent === 'slate') return 'bg-ink-700/40 text-ink-300';
-  return 'bg-ember-500/15 text-ember-400';
+  if (accent === 'sky') return 'bg-[var(--cx-info-bg)] text-[var(--cx-info-fg)]';
+  if (accent === 'violet') return 'bg-violet-500/12 text-violet-400';
+  if (accent === 'mint') return 'bg-[var(--cx-ok-bg)] text-[var(--cx-ok-fg)]';
+  if (accent === 'teal') return 'bg-teal-500/12 text-teal-400';
+  if (accent === 'slate') return 'bg-[var(--cx-surface-2)] text-ink-300';
+  return 'bg-[var(--cx-ember-bg)] text-ember-500';
 }
 
 /**

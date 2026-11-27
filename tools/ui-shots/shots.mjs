@@ -525,6 +525,9 @@ async function main() {
     await cdp.evaluate(click('theme'));
     await sleep(350);
     await cdp.shot(opts.out, '13-light.png', top('claims'));
+    // 拍完深浅切换对照图后切回默认暖白浅色主题，保证后续截图一致呈现默认暖白风格
+    await cdp.evaluate(click('theme'));
+    await sleep(250);
     // P12 ② 成长档案：沿用刚刚采纳过的那一版，点「改完再跑一遍」跑出第二场（带父会话），
     // 再从头部进成长档案。这一张拍的是「同一条主张改了几回」——相邻两版配对连成的轨迹、
     // 已经改站住的那几条。它必须放在报告与模板那两张之前，因为那两张会导航离开当前会话。

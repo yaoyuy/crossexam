@@ -386,18 +386,18 @@ await sleep(250);
 const helpGone = await evalJs("document.querySelector('[data-shot=\"help\"]') === null");
 check('点「知道了，开始用」教程收起', helpGone === true, String(helpGone));
 
-// 配色：默认深色，点一下变浅色并记住选择。颜色全靠 CSS 变量，
+// 配色：默认暖白浅色，点一下变深色并记住选择。颜色全靠 CSS 变量，
 // 所以这里断言的是 html 上的 data-theme 与存储，而不是去比对某个元素的颜色值。
 const themeBefore = await evalJs('document.documentElement.dataset.theme');
 await evalJs("document.querySelector('[data-shot=\"theme\"]').click()");
 await sleep(200);
 const themeAfter = await evalJs('document.documentElement.dataset.theme');
 const themeStored = await evalJs("localStorage.getItem('crossexam.theme')");
-check('配色能在深色与浅色之间切换，并记住选择', themeBefore === 'dark' && themeAfter === 'light' && themeStored === 'light', String(themeBefore) + ' → ' + String(themeAfter) + ' / 存了 ' + String(themeStored));
+check('配色能在浅色与深色之间切换，并记住选择', themeBefore === 'light' && themeAfter === 'dark' && themeStored === 'dark', String(themeBefore) + ' → ' + String(themeAfter) + ' / 存了 ' + String(themeStored));
 await evalJs("document.querySelector('[data-shot=\"theme\"]').click()");
 await sleep(200);
 const themeBack = await evalJs('document.documentElement.dataset.theme');
-check('再点一下切回深色', themeBack === 'dark', String(themeBack));
+check('再点一下切回浅色', themeBack === 'light', String(themeBack));
 
 // 简历导入：在页面里现造一个文本文件塞进 input，把「上传 → 解析 → 填进输入框」整条链路点一遍。
 // 用页面内的 DataTransfer 造文件，避免为了一次点测去依赖 CDP 的 DOM.setFileInputFiles。

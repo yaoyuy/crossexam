@@ -14,7 +14,7 @@ export function SideNav(props: {
   const badges = props.badges ?? {};
   return (
     <nav
-      className="flex shrink-0 gap-1 overflow-x-auto border-b border-[var(--cx-hair)] bg-[var(--cx-surface)] px-2.5 py-2 xl:w-[196px] xl:flex-col xl:gap-0.5 xl:overflow-visible xl:border-b-0 xl:border-r xl:px-2.5 xl:py-3"
+      className="flex shrink-0 gap-1 overflow-x-auto border-b border-[var(--cx-hair)] bg-[var(--cx-sidebar)] px-3 py-2 xl:w-[206px] xl:flex-col xl:gap-1 xl:overflow-visible xl:border-b-0 xl:border-r xl:px-3 xl:py-4"
       data-shot="nav"
       aria-label="页面导航"
     >
@@ -37,9 +37,9 @@ export function SideNav(props: {
             {badge === undefined ? null : (
               <span
                 className={
-                  'ml-auto hidden rounded px-1.5 py-0.5 font-mono text-[10px] leading-none xl:inline-block ' +
+                  'ml-auto hidden rounded-full px-2 py-0.5 font-mono text-[10px] leading-none xl:inline-block ' +
                   (active
-                    ? 'bg-ember-500/15 text-ember-400'
+                    ? 'bg-ember-500/12 text-ember-400'
                     : 'bg-[var(--cx-surface-2)] text-ink-400')
                 }
               >

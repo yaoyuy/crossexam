@@ -74,7 +74,7 @@ export function ModeBanner(props: {
 
   return (
     <div
-      className="flex min-h-[34px] shrink-0 items-center gap-3 border-b border-[var(--cx-hair)] bg-[var(--cx-surface-subtle)] px-4 py-1 text-[11.5px]"
+      className="flex min-h-[34px] shrink-0 items-center gap-3 border-b border-[var(--cx-hair)] bg-[var(--cx-surface-subtle)] px-5 py-1 text-[11.5px]"
       data-shot="mode-banner"
       title={props.cassetteDir ?? ''}
     >
@@ -114,7 +114,7 @@ export function PrecheckGate(props: {
     : '服务端说这一场缺必要的配置。';
   return (
     <div
-      className="rounded-[10px] border border-amber-ink/35 bg-amber-ink/8 p-3.5 text-[12px] text-amber-ink"
+      className="rounded-2xl border border-amber-ink/25 bg-[var(--cx-warn-bg)] p-4 text-[12px] text-[var(--cx-warn-fg)]"
       data-shot="precheck-gate"
     >
       <div className="flex items-start gap-2">

@@ -22,7 +22,7 @@ export function GrowthPanel(props: { view: GrowthView | null; open: boolean; onC
   return (
     <div
       ref={modalRef}
-      className="fixed inset-0 z-50 flex items-start justify-center overflow-auto bg-ink-950/80 p-4 backdrop-blur-sm"
+      className="cx-sheet-backdrop fixed inset-0 z-50 flex items-start justify-center overflow-auto p-4 sm:p-6"
       data-shot="growth"
       role="dialog"
       aria-modal="true"
@@ -35,6 +35,8 @@ export function GrowthPanel(props: { view: GrowthView | null; open: boolean; onC
           desc="一条主张改了几回，这里看得出来"
           icon="layers"
           accent="teal"
+          plain
+          className="cx-sheet rounded-3xl"
           dataShot="growth-card"
           actions={
             <button

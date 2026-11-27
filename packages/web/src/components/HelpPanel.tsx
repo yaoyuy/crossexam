@@ -19,7 +19,7 @@ export function HelpPanel(props: { open: boolean; onClose: () => void }) {
   return (
     <div
       ref={modalRef}
-      className="fixed inset-0 z-50 flex items-start justify-center overflow-auto bg-ink-950/80 p-4 backdrop-blur-sm"
+      className="cx-sheet-backdrop fixed inset-0 z-50 flex items-start justify-center overflow-auto p-4 sm:p-6"
       data-shot="help"
       role="dialog"
       aria-modal="true"
@@ -27,12 +27,12 @@ export function HelpPanel(props: { open: boolean; onClose: () => void }) {
       onClick={props.onClose}
     >
       <section
-        className="card accent-bar accent-ember my-4 w-full max-w-3xl"
+        className="cx-sheet my-4 w-full max-w-3xl rounded-3xl"
         onClick={(event) => event.stopPropagation()}
       >
         <header className="card-head">
-          <div className="flex min-w-0 items-center gap-2.5">
-            <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-ember-500/15 text-ember-400">
+          <div className="flex min-w-0 items-center gap-3">
+            <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[var(--cx-ember-bg)] text-ember-500">
               <Icon name="book" size={18} />
             </span>
             <div className="min-w-0">
@@ -44,7 +44,7 @@ export function HelpPanel(props: { open: boolean; onClose: () => void }) {
             <Badge tone="ember">不需要 API Key 也能跑完一整场</Badge>
             <button
               type="button"
-              className="btn btn-primary px-3 py-1.5 text-[12px]"
+              className="btn btn-primary btn-pill px-4 py-1.5 text-[12px]"
               onClick={props.onClose}
               data-shot="help-close"
             >
@@ -60,7 +60,7 @@ export function HelpPanel(props: { open: boolean; onClose: () => void }) {
               {HELP_STEPS.map((step, index) => (
                 <li
                   key={step.title}
-                  className="flex items-start gap-3 rounded-[10px] border border-ink-800 bg-ink-850/40 p-3"
+                  className="flex items-start gap-3 rounded-xl border border-[var(--cx-hair)] bg-[var(--cx-surface-subtle)] p-3.5"
                 >
                   <span className="step-num mt-0.5 shrink-0">{index + 1}</span>
                   <div className="min-w-0">
@@ -74,10 +74,10 @@ export function HelpPanel(props: { open: boolean; onClose: () => void }) {
 
           <section>
             <HelpSection icon="table" title="三种模式的区别" accent="text-sky-400" />
-            <div className="mt-2.5 overflow-hidden rounded-[10px] border border-ink-800">
+            <div className="mt-2.5 overflow-hidden rounded-xl border border-[var(--cx-hair)] bg-[var(--cx-surface)]">
               <table className="w-full text-left text-[12px]">
                 <thead>
-                  <tr className="bg-ink-850/80 text-[11px] text-ink-400">
+                  <tr className="bg-[var(--cx-surface-2)] text-[11px] text-ink-400">
                     <th className="px-3 py-2 font-medium">模式</th>
                     <th className="px-3 py-2 font-medium">要 API Key 吗</th>
                     <th className="px-3 py-2 font-medium">它在做什么</th>
@@ -114,7 +114,7 @@ export function HelpPanel(props: { open: boolean; onClose: () => void }) {
             <HelpSection icon="bulb" title="常见问题" accent="text-violet-400" />
             <ul className="mt-2.5 flex flex-col gap-2">
               {FAQ.map((item) => (
-                <li key={item.title} className="rounded-[10px] border border-ink-800 bg-ink-850/40 p-3">
+                <li key={item.title} className="rounded-xl border border-[var(--cx-hair)] bg-[var(--cx-surface-subtle)] p-3.5">
                   <p className="flex items-start gap-1.5 text-[12.5px] font-semibold text-ink-200">
                     <Icon name="chevron-right" size={13} className="mt-0.5 shrink-0 text-ink-500" />
                     <span className="min-w-0">{item.title}</span>

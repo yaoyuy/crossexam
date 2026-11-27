@@ -1185,18 +1185,18 @@ export function App() {
   const telemetry = sandbox.telemetry;
 
   return (
-    <div className="flex h-full flex-col">
-      <header className="flex min-h-[52px] shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-[var(--cx-hair)] bg-[var(--cx-surface)] px-4 py-2">
+    <div className="flex h-full flex-col bg-[var(--cx-bg)]">
+      <header className="cx-topbar sticky top-0 z-30 flex min-h-[54px] shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 px-5 py-2">
         <div className="flex min-w-0 items-center gap-2.5">
           <span
             aria-hidden="true"
-            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[7px] bg-ember-500/15 font-mono text-[12px] font-bold text-ember-400"
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] bg-ember-500 font-mono text-[12px] font-bold text-white shadow-sm"
           >
             CX
           </span>
-          <h1 className="flex items-baseline gap-2 truncate text-[14px] font-semibold tracking-tight text-ink-100">
+          <h1 className="flex items-baseline gap-2 truncate text-[14.5px] font-semibold tracking-tight text-ink-100">
             <span>CrossExam 质询室</span>
-            <span className="hidden text-[12px] font-normal text-ink-400 2xl:inline">
+            <span className="hidden text-[12px] font-normal text-ink-500 2xl:inline">
               多 Agent 对抗式面试沙盘
             </span>
           </h1>
@@ -1304,7 +1304,7 @@ export function App() {
       <div className="flex min-h-0 flex-1 flex-col xl:flex-row">
         <SideNav page={page} onPick={handlePickPage} badges={navBadges} />
 
-        <main className="min-h-0 flex-1 overflow-auto p-3">
+        <main className="min-h-0 flex-1 overflow-auto px-4 py-4 sm:px-5">
           {runGate === null ? null : (
             <div className="mb-3">
               <PrecheckGate

@@ -1,97 +1,129 @@
 @import 'tailwindcss';
 
 /* =====================================================================
- * CrossExam 质询室 · 现代商用 SaaS 设计系统（Linear / Vercel / Cursor 风格）
- * 深色：沉稳专业石墨黑 + 温润橙 / 薄荷绿点缀
- * 浅色：干净纸感灰白 + 高对比度深石墨正文
- * 用极细 1px hairline 与克制层级底色替代厚边框、重阴影与框套框
+ * CrossExam 质询室 · 苹果式现代暖白一体化设计系统（macOS 精致桌面应用质感）
+ * 默认（暖白浅色）：#F7F6F3 暖米白基底 + #FFFFFF 纯白柔卡 + #E86F2C 暖珊瑚橙强调
+ * 深色切换保留：macOS 温润深空灰，完整兼容 data-theme='dark'
  * ===================================================================== */
 @theme {
-  --color-ink-950: #090a0d;
-  --color-ink-900: #111318;
-  --color-ink-850: #161920;
-  --color-ink-800: #1f232d;
-  --color-ink-700: #2b3140;
-  --color-ink-600: #3e4659;
-  --color-ink-500: #5c657a;
-  --color-ink-400: #8790a3;
-  --color-ink-300: #b2b9c7;
-  --color-ink-200: #d8dde6;
-  --color-ink-100: #f3f5f8;
-
-  --color-ember-500: #f27427;
-  --color-ember-400: #fa8d47;
-  --color-ember-300: #ffb47d;
-
-  --color-mint-500: #28c78d;
-  --color-mint-400: #4ad9a5;
-  --color-amber-ink: #eab338;
-  --color-rose-ink: #f46374;
-
-  --color-sky-500: #4a8df2;
-  --color-sky-400: #78afff;
-  --color-violet-500: #8b68f7;
-  --color-violet-400: #ae93ff;
-  --color-teal-500: #1eb2ba;
-  --color-teal-400: #4ccbd2;
-
-  --font-sans: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
-  --font-mono: 'Cascadia Mono', 'JetBrains Mono', 'Cascadia Code', Consolas, ui-monospace, monospace;
-}
-
-/* 浅色主题：干净纸感灰白 + 高对比度深石墨正文 */
-:root[data-theme='light'] {
-  --color-ink-950: #f7f8fa;
+  --color-ink-950: #f7f6f3;
   --color-ink-900: #ffffff;
-  --color-ink-850: #f1f3f6;
-  --color-ink-800: #e5e8ef;
-  --color-ink-700: #cfd5e0;
-  --color-ink-600: #b3bccb;
-  --color-ink-500: #8892a4;
-  --color-ink-400: #5d6678;
-  --color-ink-300: #434b5a;
-  --color-ink-200: #252b36;
-  --color-ink-100: #11151d;
+  --color-ink-850: #f2f0ec;
+  --color-ink-800: #e8e5df;
+  --color-ink-700: #d8d4cc;
+  --color-ink-600: #c2bdb4;
+  --color-ink-500: #86868b;
+  --color-ink-400: #6e6e73;
+  --color-ink-300: #515154;
+  --color-ink-200: #3a3a3c;
+  --color-ink-100: #1d1d1f;
 
-  --color-ember-500: #d95d16;
-  --color-ember-400: #ea7127;
-  --color-ember-300: #9a3e08;
+  --color-ember-500: #e86f2c;
+  --color-ember-400: #d45d1c;
+  --color-ember-300: #b84a0f;
 
-  --color-mint-500: #0e8a5f;
-  --color-mint-400: #0a6e4b;
-  --color-amber-ink: #996400;
-  --color-rose-ink: #be263b;
+  --color-mint-500: #248a3d;
+  --color-mint-400: #1e7a34;
+  --color-amber-ink: #b25000;
+  --color-rose-ink: #d70015;
 
-  --color-sky-500: #2563cc;
-  --color-sky-400: #1b4fa8;
-  --color-violet-500: #693ec7;
-  --color-violet-400: #552ea8;
-  --color-teal-500: #0c7e86;
-  --color-teal-400: #0a646b;
+  --color-sky-500: #0066cc;
+  --color-sky-400: #0055b3;
+  --color-violet-500: #6e40c9;
+  --color-violet-400: #5a32a8;
+  --color-teal-500: #0b7e84;
+  --color-teal-400: #08676c;
+
+  --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display', 'Inter', 'PingFang SC', 'Segoe UI', 'Microsoft YaHei', sans-serif;
+  --font-mono: 'SF Mono', 'Cascadia Mono', 'JetBrains Mono', Consolas, ui-monospace, monospace;
 }
 
-:root {
-  --cx-surface: #111318;
-  --cx-surface-2: #161920;
-  --cx-surface-subtle: rgba(255, 255, 255, 0.025);
+/* 默认暖白浅色语义变量 */
+:root,
+:root[data-theme='light'] {
+  --cx-bg: #f7f6f3;
+  --cx-surface: #ffffff;
+  --cx-surface-2: #f2f0ec;
+  --cx-surface-subtle: #faf9f6;
+  --cx-sidebar: rgba(247, 246, 243, 0.72);
+  --cx-glass: rgba(247, 246, 243, 0.78);
+  --cx-sheet-bg: rgba(255, 255, 255, 0.92);
+  --cx-backdrop: rgba(29, 29, 31, 0.28);
+  --cx-hair: rgba(29, 29, 31, 0.075);
+  --cx-hair-strong: rgba(29, 29, 31, 0.13);
+  --cx-radius: 18px;
+  --cx-radius-sm: 12px;
+  --cx-radius-pill: 999px;
+  --cx-shadow: 0 2px 12px rgba(29, 29, 31, 0.04), 0 1px 2px rgba(29, 29, 31, 0.03);
+  --cx-shadow-lift: 0 10px 28px rgba(29, 29, 31, 0.08), 0 2px 6px rgba(29, 29, 31, 0.04);
+  --cx-shadow-sheet: 0 24px 64px rgba(29, 29, 31, 0.16), 0 4px 16px rgba(29, 29, 31, 0.06);
+  --cx-primary-fg: #ffffff;
+
+  --cx-ok-fg: #248a3d;
+  --cx-ok-bg: #eaf7ee;
+  --cx-warn-fg: #b25000;
+  --cx-warn-bg: #fff4e5;
+  --cx-err-fg: #d70015;
+  --cx-err-bg: #ffeceb;
+  --cx-info-fg: #0066cc;
+  --cx-info-bg: #ebf5ff;
+  --cx-ember-bg: #fff1e8;
+}
+
+/* 深色主题：完整保留，温润 macOS 深空灰质感 */
+:root[data-theme='dark'] {
+  --color-ink-950: #111113;
+  --color-ink-900: #1c1c1e;
+  --color-ink-850: #252528;
+  --color-ink-800: #2e2e32;
+  --color-ink-700: #3c3c42;
+  --color-ink-600: #52525b;
+  --color-ink-500: #8e8e93;
+  --color-ink-400: #aeaeb2;
+  --color-ink-300: #d1d1d6;
+  --color-ink-200: #e5e5ea;
+  --color-ink-100: #f5f5f7;
+
+  --color-ember-500: #f27a34;
+  --color-ember-400: #ff9552;
+  --color-ember-300: #ffb885;
+
+  --color-mint-500: #30d158;
+  --color-mint-400: #54e077;
+  --color-amber-ink: #ffd60a;
+  --color-rose-ink: #ff453a;
+
+  --color-sky-500: #0a84ff;
+  --color-sky-400: #5ac8fa;
+  --color-violet-500: #bf5af2;
+  --color-violet-400: #da8fff;
+  --color-teal-500: #40c8e0;
+  --color-teal-400: #64d2ff;
+
+  --cx-bg: #111113;
+  --cx-surface: #1c1c1e;
+  --cx-surface-2: #252528;
+  --cx-surface-subtle: #18181a;
+  --cx-sidebar: rgba(24, 24, 26, 0.78);
+  --cx-glass: rgba(24, 24, 26, 0.78);
+  --cx-sheet-bg: rgba(28, 28, 30, 0.92);
+  --cx-backdrop: rgba(0, 0, 0, 0.56);
   --cx-hair: rgba(255, 255, 255, 0.08);
   --cx-hair-strong: rgba(255, 255, 255, 0.14);
-  --cx-radius: 10px;
-  --cx-radius-sm: 8px;
-  --cx-shadow: 0 1px 2px rgba(0, 0, 0, 0.24);
-  --cx-shadow-lift: 0 4px 16px -4px rgba(0, 0, 0, 0.45);
-  --cx-primary-fg: #180d03;
-}
-
-:root[data-theme='light'] {
-  --cx-surface: #ffffff;
-  --cx-surface-2: #f4f6f9;
-  --cx-surface-subtle: #f8f9fb;
-  --cx-hair: #e6e9f0;
-  --cx-hair-strong: #d3d8e3;
-  --cx-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
-  --cx-shadow-lift: 0 6px 20px -8px rgba(15, 23, 42, 0.12);
+  --cx-shadow: 0 2px 12px rgba(0, 0, 0, 0.28), 0 1px 2px rgba(0, 0, 0, 0.2);
+  --cx-shadow-lift: 0 12px 32px rgba(0, 0, 0, 0.42);
+  --cx-shadow-sheet: 0 24px 64px rgba(0, 0, 0, 0.58);
   --cx-primary-fg: #ffffff;
+
+  --cx-ok-fg: #54e077;
+  --cx-ok-bg: rgba(48, 209, 88, 0.15);
+  --cx-warn-fg: #ffd60a;
+  --cx-warn-bg: rgba(255, 214, 10, 0.14);
+  --cx-err-fg: #ff6961;
+  --cx-err-bg: rgba(255, 69, 58, 0.16);
+  --cx-info-fg: #5ac8fa;
+  --cx-info-bg: rgba(10, 132, 255, 0.16);
+  --cx-ember-bg: rgba(242, 122, 52, 0.16);
 }
 
 html,
@@ -102,7 +134,7 @@ body,
 
 body {
   margin: 0;
-  background-color: var(--color-ink-950);
+  background-color: var(--cx-bg);
   color: var(--color-ink-100);
   font-family: var(--font-sans);
   font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
@@ -129,11 +161,37 @@ body {
   background: var(--color-ink-600);
 }
 
-/* ---------- 面板与顶栏 ---------- */
+/* ---------- 苹果式毛玻璃顶栏与轻浮层 ---------- */
+.cx-topbar {
+  background: var(--cx-glass);
+  backdrop-filter: blur(18px) saturate(160%);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  border-bottom: 1px solid var(--cx-hair);
+}
+
+.cx-sheet-backdrop {
+  background: var(--cx-backdrop);
+  backdrop-filter: blur(12px) saturate(130%);
+  -webkit-backdrop-filter: blur(12px) saturate(130%);
+}
+
+.cx-sheet {
+  background: var(--cx-sheet-bg);
+  backdrop-filter: blur(22px) saturate(170%);
+  -webkit-backdrop-filter: blur(22px) saturate(170%);
+  border: 1px solid var(--cx-hair);
+  border-radius: 24px;
+  box-shadow: var(--cx-shadow-sheet);
+  overflow: hidden;
+}
+
+/* ---------- 面板与一体化画布 ---------- */
 .pane {
   background: var(--cx-surface);
   border: 1px solid var(--cx-hair);
   border-radius: var(--cx-radius);
+  box-shadow: var(--cx-shadow);
+  overflow: hidden;
 }
 
 .pane-head {
@@ -141,16 +199,19 @@ body {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 10px 14px;
+  padding: 12px 16px;
   border-bottom: 1px solid var(--cx-hair);
-  min-height: 44px;
+  min-height: 48px;
+  background: var(--cx-surface);
 }
 
-/* 无边框流式工作区容器（质询台一体化画布） */
+/* 无割裂感的一体化流式工作区画布 */
 .canvas-surface {
   background: var(--cx-surface);
   border: 1px solid var(--cx-hair);
   border-radius: var(--cx-radius);
+  box-shadow: var(--cx-shadow);
+  overflow: hidden;
 }
 
 .canvas-section-head {
@@ -158,7 +219,7 @@ body {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 12px 16px;
+  padding: 14px 18px;
   border-bottom: 1px solid var(--cx-hair);
   background: var(--cx-surface);
 }
@@ -167,9 +228,10 @@ body {
 .pill-group {
   display: inline-flex;
   align-items: center;
-  border-radius: 8px;
-  border: 1px solid var(--cx-hair-strong);
-  background: var(--cx-surface-2);
+  border-radius: var(--cx-radius-pill);
+  border: 1px solid var(--cx-hair);
+  background: var(--cx-surface);
+  box-shadow: 0 1px 2px rgba(29, 29, 31, 0.03);
   overflow: hidden;
 }
 
@@ -178,14 +240,14 @@ body {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 4px 9px;
+  padding: 5px 11px;
   font-size: 11.5px;
   font-weight: 550;
   color: var(--color-ink-200);
   text-decoration: none;
   white-space: nowrap;
   border-right: 1px solid var(--cx-hair);
-  transition: background 0.14s ease, color 0.14s ease;
+  transition: background 0.15s ease, color 0.15s ease;
 }
 
 .pill-group > a:last-child,
@@ -195,31 +257,32 @@ body {
 
 .pill-group > a:hover,
 .pill-group > button:hover {
-  background: color-mix(in oklab, var(--color-ember-500) 14%, transparent);
-  color: var(--color-ink-100);
+  background: var(--cx-ember-bg);
+  color: var(--color-ember-400);
 }
 
-/* ---------- 轻量标签与徽章 ---------- */
+/* ---------- 轻量胶囊标签与语义徽章 ---------- */
 .chip {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 2px 8px;
-  border-radius: 6px;
-  border: 1px solid var(--cx-hair-strong);
-  background: var(--cx-surface-2);
+  padding: 3px 10px;
+  border-radius: var(--cx-radius-pill);
+  border: 1px solid var(--cx-hair);
+  background: var(--cx-surface);
   color: var(--color-ink-300);
   font-size: 11.5px;
   line-height: 18px;
   white-space: nowrap;
+  transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
 }
 
 .badge {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 2px 8px;
-  border-radius: 6px;
+  padding: 2px 9px;
+  border-radius: var(--cx-radius-pill);
   font-size: 11.5px;
   font-weight: 600;
   line-height: 18px;
@@ -227,88 +290,80 @@ body {
 }
 
 .badge-solid {
-  color: var(--color-mint-400);
-  background: color-mix(in oklab, var(--color-mint-500) 12%, transparent);
-  border-color: color-mix(in oklab, var(--color-mint-500) 28%, transparent);
+  color: var(--cx-ok-fg);
+  background: var(--cx-ok-bg);
 }
 .badge-warn {
-  color: var(--color-amber-ink);
-  background: color-mix(in oklab, var(--color-amber-ink) 12%, transparent);
-  border-color: color-mix(in oklab, var(--color-amber-ink) 28%, transparent);
+  color: var(--cx-warn-fg);
+  background: var(--cx-warn-bg);
 }
 .badge-danger {
-  color: var(--color-rose-ink);
-  background: color-mix(in oklab, var(--color-rose-ink) 12%, transparent);
-  border-color: color-mix(in oklab, var(--color-rose-ink) 28%, transparent);
+  color: var(--cx-err-fg);
+  background: var(--cx-err-bg);
 }
 .badge-muted {
   color: var(--color-ink-300);
-  background: color-mix(in oklab, var(--color-ink-500) 14%, transparent);
-  border-color: var(--cx-hair-strong);
+  background: var(--cx-surface-2);
 }
 .badge-ember {
   color: var(--color-ember-400);
-  background: color-mix(in oklab, var(--color-ember-500) 12%, transparent);
-  border-color: color-mix(in oklab, var(--color-ember-500) 28%, transparent);
+  background: var(--cx-ember-bg);
 }
 .badge-sky {
-  color: var(--color-sky-400);
-  background: color-mix(in oklab, var(--color-sky-500) 12%, transparent);
-  border-color: color-mix(in oklab, var(--color-sky-500) 28%, transparent);
+  color: var(--cx-info-fg);
+  background: var(--cx-info-bg);
 }
 .badge-violet {
   color: var(--color-violet-400);
   background: color-mix(in oklab, var(--color-violet-500) 12%, transparent);
-  border-color: color-mix(in oklab, var(--color-violet-500) 28%, transparent);
 }
 .badge-teal {
   color: var(--color-teal-400);
   background: color-mix(in oklab, var(--color-teal-500) 12%, transparent);
-  border-color: color-mix(in oklab, var(--color-teal-500) 28%, transparent);
 }
 
 /* ---------- 引文与原文阅读器 ---------- */
 .quote {
   font-family: var(--font-mono);
   font-size: 12px;
-  line-height: 1.65;
+  line-height: 1.7;
   color: var(--color-ember-300);
-  background: color-mix(in oklab, var(--color-ember-500) 7%, transparent);
-  border-left: 2px solid var(--color-ember-500);
-  padding: 5px 10px;
-  border-radius: 0 6px 6px 0;
+  background: var(--cx-ember-bg);
+  border-left: 3px solid var(--color-ember-500);
+  padding: 6px 12px;
+  border-radius: 0 10px 10px 0;
   word-break: break-word;
 }
 
 .resume-text {
   font-family: var(--font-mono);
   font-size: 12.5px;
-  line-height: 1.9;
+  line-height: 1.95;
   white-space: pre-wrap;
   word-break: break-word;
 }
 
 mark.anchor-hit {
-  background: color-mix(in oklab, var(--color-ember-500) 32%, transparent);
+  background: color-mix(in oklab, var(--color-ember-500) 24%, transparent);
   color: var(--color-ink-100);
-  border-radius: 3px;
-  padding: 1px 2px;
-  box-shadow: 0 0 0 1px color-mix(in oklab, var(--color-ember-500) 48%, transparent);
+  border-radius: 5px;
+  padding: 1px 3px;
+  box-shadow: 0 0 0 1px color-mix(in oklab, var(--color-ember-500) 40%, transparent);
 }
 
 mark.anchor-soft {
-  background: color-mix(in oklab, var(--color-ember-500) 13%, transparent);
+  background: color-mix(in oklab, var(--color-ember-500) 11%, transparent);
   color: inherit;
-  border-bottom: 1px dashed color-mix(in oklab, var(--color-ember-500) 52%, transparent);
-  border-radius: 2px;
+  border-bottom: 1.5px dashed color-mix(in oklab, var(--color-ember-500) 48%, transparent);
+  border-radius: 3px;
 }
 
 mark.anchor-revised {
-  background: color-mix(in oklab, var(--color-mint-500) 22%, transparent);
+  background: var(--cx-ok-bg);
   color: var(--color-ink-100);
-  border-radius: 3px;
-  padding: 1px 2px;
-  box-shadow: 0 0 0 1px color-mix(in oklab, var(--color-mint-500) 38%, transparent);
+  border-radius: 5px;
+  padding: 1px 3px;
+  box-shadow: 0 0 0 1px color-mix(in oklab, var(--cx-ok-fg) 32%, transparent);
 }
 
 /* ---------- 按钮与输入框 ---------- */
@@ -317,22 +372,24 @@ mark.anchor-revised {
   align-items: center;
   justify-content: center;
   gap: 6px;
-  padding: 7px 13px;
+  padding: 8px 15px;
   border-radius: var(--cx-radius-sm);
   border: 1px solid var(--cx-hair-strong);
-  background: var(--cx-surface-2);
+  background: var(--cx-surface);
   color: var(--color-ink-100);
   font-size: 12.5px;
   font-weight: 550;
   cursor: pointer;
-  transition: border-color 0.14s ease, background 0.14s ease, color 0.14s ease, transform 0.08s ease;
+  box-shadow: 0 1px 2px rgba(29, 29, 31, 0.03);
+  transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, transform 0.08s ease;
 }
 .btn:hover:not(:disabled) {
-  border-color: color-mix(in oklab, var(--color-ember-500) 60%, var(--cx-hair-strong));
-  background: color-mix(in oklab, var(--color-ink-800) 70%, var(--cx-surface-2));
+  border-color: color-mix(in oklab, var(--color-ember-500) 45%, var(--cx-hair-strong));
+  background: var(--cx-surface-subtle);
+  box-shadow: var(--cx-shadow);
 }
 .btn:active:not(:disabled) {
-  transform: translateY(0.5px);
+  transform: scale(0.985);
 }
 .btn:disabled {
   opacity: 0.42;
@@ -343,42 +400,51 @@ mark.anchor-revised {
   border-color: transparent;
   color: var(--cx-primary-fg);
   font-weight: 600;
+  box-shadow: 0 2px 8px color-mix(in oklab, var(--color-ember-500) 28%, transparent);
 }
 .btn-primary:hover:not(:disabled) {
   background: var(--color-ember-400);
   border-color: transparent;
   color: var(--cx-primary-fg);
+  box-shadow: 0 4px 14px color-mix(in oklab, var(--color-ember-500) 34%, transparent);
 }
 .btn-quiet {
   background: transparent;
-  border-color: var(--cx-hair);
+  border-color: transparent;
+  box-shadow: none;
 }
 .btn-quiet:hover:not(:disabled) {
   background: var(--cx-surface-2);
+  border-color: transparent;
+  box-shadow: none;
+}
+.btn-pill {
+  border-radius: var(--cx-radius-pill);
 }
 
 .field {
   width: 100%;
-  background: var(--color-ink-950);
+  background: var(--cx-surface-subtle);
   border: 1px solid var(--cx-hair-strong);
   border-radius: var(--cx-radius-sm);
   color: var(--color-ink-100);
-  padding: 8px 11px;
+  padding: 9px 13px;
   font-size: 13px;
-  line-height: 1.6;
+  line-height: 1.65;
   resize: vertical;
   font-family: inherit;
-  transition: border-color 0.14s ease, box-shadow 0.14s ease;
+  transition: border-color 0.16s ease, background 0.16s ease, box-shadow 0.16s ease;
 }
 .field:focus {
   outline: none;
+  background: var(--cx-surface);
   border-color: var(--color-ember-500);
-  box-shadow: 0 0 0 3px color-mix(in oklab, var(--color-ember-500) 16%, transparent);
+  box-shadow: 0 0 0 3.5px color-mix(in oklab, var(--color-ember-500) 16%, transparent);
 }
 
 /* ---------- 动效 ---------- */
 .card-in {
-  animation: cx-card-in 0.24s ease-out both;
+  animation: cx-card-in 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 @keyframes cx-card-in {
@@ -436,48 +502,41 @@ mark.anchor-revised {
   }
 }
 
-/* ---------- 卡片（去重影、极简 hairline） ---------- */
+/* ---------- 卡片（柔和漫射阴影 + 苹果大圆角） ---------- */
 .card {
   background: var(--cx-surface);
   border: 1px solid var(--cx-hair);
   border-radius: var(--cx-radius);
   box-shadow: var(--cx-shadow);
+  overflow: hidden;
 }
 .card-pad {
-  padding: 16px;
+  padding: 18px 20px;
 }
 .card-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 12px 16px;
+  padding: 14px 20px;
   border-bottom: 1px solid var(--cx-hair);
 }
 .card-title {
-  font-size: 14px;
+  font-size: 14.5px;
   font-weight: 600;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.015em;
   color: var(--color-ink-100);
 }
 .card-desc {
   margin-top: 2px;
-  font-size: 11.5px;
+  font-size: 12px;
   line-height: 1.5;
   color: var(--color-ink-400);
 }
 
-/* 极克制的语义强调色变量 */
+/* 语义强调色变量（轻盈化，不再用生硬竖线割裂圆角） */
 .accent-bar {
   position: relative;
-  overflow: hidden;
-}
-.accent-bar::before {
-  content: '';
-  position: absolute;
-  inset: 0 auto 0 0;
-  width: 2px;
-  background: var(--cx-accent, transparent);
 }
 .accent-ember { --cx-accent: var(--color-ember-500); }
 .accent-mint  { --cx-accent: var(--color-mint-500); }
@@ -491,30 +550,31 @@ mark.anchor-revised {
 .card-hero {
   background: linear-gradient(
     135deg,
-    color-mix(in oklab, var(--color-ember-500) 6%, var(--cx-surface)) 0%,
-    var(--cx-surface) 58%
+    color-mix(in oklab, var(--color-ember-500) 5%, var(--cx-surface)) 0%,
+    var(--cx-surface) 56%
   );
-  border-color: var(--cx-hair-strong);
+  border-color: var(--cx-hair);
+  box-shadow: var(--cx-shadow-lift);
 }
 
 /* 首页入口磁贴 */
 .tile {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 14px 16px;
+  gap: 13px;
+  padding: 16px 18px;
   cursor: pointer;
   border: 1px solid var(--cx-hair);
   border-radius: var(--cx-radius);
   background: var(--cx-surface);
+  box-shadow: var(--cx-shadow);
   text-align: left;
-  transition: border-color 140ms ease, background 140ms ease, box-shadow 140ms ease, transform 140ms ease;
+  transition: border-color 160ms ease, background 160ms ease, box-shadow 160ms ease, transform 160ms ease;
 }
 .tile:hover {
-  border-color: color-mix(in oklab, var(--cx-accent, var(--color-ember-500)) 45%, var(--cx-hair-strong));
-  background: color-mix(in oklab, var(--cx-accent, var(--color-ember-500)) 3%, var(--cx-surface));
+  border-color: color-mix(in oklab, var(--cx-accent, var(--color-ember-500)) 35%, var(--cx-hair));
   box-shadow: var(--cx-shadow-lift);
-  transform: translateY(-1px);
+  transform: translateY(-2px);
 }
 .tile:focus-visible {
   outline: 2px solid var(--cx-accent, var(--color-ember-500));
@@ -534,17 +594,17 @@ mark.anchor-revised {
   display: flex;
   align-items: center;
   gap: 10px;
-  font-size: 19px;
+  font-size: 20px;
   font-weight: 650;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.025em;
   color: var(--color-ink-100);
 }
 .page-title svg {
-  color: var(--color-ember-400);
+  color: var(--color-ember-500);
 }
 .page-sub {
   margin-top: 4px;
-  font-size: 12px;
+  font-size: 12.5px;
   line-height: 1.6;
   color: var(--color-ink-400);
 }
@@ -555,58 +615,47 @@ mark.anchor-revised {
   flex-wrap: wrap;
 }
 
-/* ---------- 左侧导航（Linear 风格极简侧栏） ---------- */
+/* ---------- 左侧导航（macOS 极简轻柔侧栏） ---------- */
 .nav-item {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 9px;
   width: 100%;
-  padding: 7px 10px;
-  border-radius: 7px;
+  padding: 8px 12px;
+  border-radius: 12px;
   border: 1px solid transparent;
-  color: var(--color-ink-400);
+  color: var(--color-ink-300);
   font-size: 13px;
   font-weight: 500;
   cursor: pointer;
-  transition: background 0.13s ease, color 0.13s ease;
+  transition: background 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
   position: relative;
 }
 .nav-item:hover {
-  background: var(--cx-surface-2);
+  background: color-mix(in oklab, var(--cx-surface) 75%, transparent);
   color: var(--color-ink-100);
 }
 .nav-item-on {
-  background: var(--cx-surface-2);
+  background: var(--cx-surface);
   border-color: var(--cx-hair);
   color: var(--color-ink-100);
   font-weight: 600;
-}
-.nav-item-on::after {
-  content: '';
-  position: absolute;
-  left: -8px;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 2.5px;
-  height: 16px;
-  border-radius: 0 2px 2px 0;
-  background: var(--color-ember-500);
+  box-shadow: var(--cx-shadow);
 }
 .nav-ico {
   flex: none;
   color: var(--cx-accent, var(--color-ink-400));
-  opacity: 0.78;
+  opacity: 0.82;
 }
 .nav-item:hover .nav-ico,
 .nav-item-on .nav-ico {
   opacity: 1;
 }
 .nav-group {
-  padding: 10px 10px 5px;
-  font-size: 10.5px;
+  padding: 10px 12px 6px;
+  font-size: 11px;
   font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  letter-spacing: 0.04em;
   color: var(--color-ink-500);
 }
 
@@ -619,7 +668,7 @@ mark.anchor-revised {
   border-bottom: 1px solid var(--cx-hair);
 }
 .tab {
-  padding: 8px 12px;
+  padding: 9px 13px;
   border: 0;
   background: transparent;
   color: var(--color-ink-400);
@@ -629,6 +678,7 @@ mark.anchor-revised {
   border-bottom: 2px solid transparent;
   margin-bottom: -1px;
   white-space: nowrap;
+  transition: color 0.14s ease;
 }
 .tab:hover {
   color: var(--color-ink-100);
@@ -638,58 +688,60 @@ mark.anchor-revised {
   border-bottom-color: var(--color-ember-500);
 }
 
-/* ---------- 分段控件 ---------- */
+/* ---------- 分段控件（macOS Segmented Control） ---------- */
 .seg {
   display: inline-flex;
-  padding: 2px;
+  padding: 3px;
   gap: 2px;
-  border-radius: 8px;
-  border: 1px solid var(--cx-hair-strong);
+  border-radius: 12px;
+  border: 1px solid var(--cx-hair);
   background: var(--cx-surface-2);
 }
 .seg button {
-  padding: 4px 10px;
+  padding: 5px 11px;
   border: 0;
-  border-radius: 6px;
+  border-radius: 9px;
   background: transparent;
   color: var(--color-ink-300);
   font-size: 12px;
   font-weight: 550;
   cursor: pointer;
-  transition: background 0.12s ease, color 0.12s ease;
+  transition: background 0.14s ease, color 0.14s ease, box-shadow 0.14s ease;
 }
 .seg button:hover {
   color: var(--color-ink-100);
 }
 .seg .seg-on {
-  background: var(--color-ember-500);
-  color: var(--cx-primary-fg);
+  background: var(--cx-surface);
+  color: var(--color-ember-400);
   font-weight: 600;
+  box-shadow: 0 1px 4px rgba(29, 29, 31, 0.08);
 }
 
 /* ---------- 开关 ---------- */
 .switch {
   position: relative;
   flex: none;
-  width: 38px;
-  height: 20px;
+  width: 40px;
+  height: 22px;
   padding: 0;
   border-radius: 999px;
   border: 1px solid var(--cx-hair-strong);
   background: var(--cx-surface-2);
   cursor: pointer;
-  transition: background 0.16s ease, border-color 0.16s ease;
+  transition: background 0.18s ease, border-color 0.18s ease;
 }
 .switch::after {
   content: '';
   position: absolute;
   top: 2px;
   left: 2px;
-  width: 14px;
-  height: 14px;
+  width: 16px;
+  height: 16px;
   border-radius: 999px;
-  background: var(--color-ink-400);
-  transition: transform 0.16s ease, background 0.16s ease;
+  background: var(--cx-surface);
+  box-shadow: 0 1px 3px rgba(29, 29, 31, 0.2);
+  transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), background 0.18s ease;
 }
 .switch-on {
   background: var(--color-ember-500);
@@ -700,39 +752,32 @@ mark.anchor-revised {
   background: #ffffff;
 }
 
-/* ---------- 统计卡（扁平克制，去框套框感） ---------- */
+/* ---------- 统计卡（轻暖灰底、柔和圆角） ---------- */
 .stat-card {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  padding: 8px 10px;
+  padding: 11px 13px;
   background: var(--cx-surface-2);
-  border: 1px solid var(--cx-hair);
+  border: 1px solid transparent;
   border-radius: var(--cx-radius-sm);
   position: relative;
   overflow: hidden;
 }
-.stat-card::before {
-  content: '';
-  position: absolute;
-  inset: 0 auto 0 0;
-  width: 2px;
-  background: var(--cx-accent, var(--color-ink-600));
-}
 .stat-label {
-  font-size: 10.5px;
+  font-size: 11px;
   color: var(--color-ink-400);
 }
 .stat-value {
-  font-size: 16px;
+  font-size: 18px;
   font-weight: 650;
   font-variant-numeric: tabular-nums;
   line-height: 1.25;
   color: var(--color-ink-100);
 }
 .stat-hint {
-  font-size: 10px;
-  color: var(--color-ink-400);
+  font-size: 10.5px;
+  color: var(--color-ink-500);
 }
 
 /* ---------- 磁贴图标 ---------- */
@@ -740,10 +785,10 @@ mark.anchor-revised {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 34px;
-  height: 34px;
-  border-radius: 8px;
-  background: color-mix(in oklab, var(--cx-accent, var(--color-ember-500)) 14%, transparent);
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  background: color-mix(in oklab, var(--cx-accent, var(--color-ember-500)) 12%, transparent);
   color: var(--cx-accent, var(--color-ember-400));
 }
 
@@ -765,11 +810,11 @@ mark.anchor-revised {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 19px;
-  height: 19px;
+  width: 21px;
+  height: 21px;
   border-radius: 999px;
   border: 1px solid var(--cx-hair-strong);
-  background: var(--cx-surface-2);
+  background: var(--cx-surface);
   font-size: 10.5px;
   font-weight: 700;
   color: var(--color-ink-300);
@@ -789,10 +834,9 @@ mark.anchor-revised {
   background: var(--cx-hair);
 }
 .progress {
-  height: 5px;
+  height: 6px;
   border-radius: 999px;
   background: var(--cx-surface-2);
-  border: 1px solid var(--cx-hair);
   overflow: hidden;
 }
 .progress-fill {
@@ -809,25 +853,24 @@ mark.anchor-revised {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  padding: 28px 20px;
+  gap: 10px;
+  padding: 32px 24px;
   text-align: center;
 }
 .empty-art {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 52px;
-  height: 52px;
-  border-radius: 12px;
-  border: 1px solid var(--cx-hair-strong);
+  width: 56px;
+  height: 56px;
+  border-radius: 16px;
   background: var(--cx-surface-2);
   color: var(--color-ink-400);
 }
 .empty-title {
-  font-size: 13px;
+  font-size: 13.5px;
   font-weight: 600;
-  color: var(--color-ink-200);
+  color: var(--color-ink-100);
 }
 .empty-hint {
   max-width: 440px;
@@ -841,33 +884,34 @@ mark.anchor-revised {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 9px 11px;
+  padding: 10px 13px;
   border-radius: var(--cx-radius-sm);
   border: 1px solid var(--cx-hair);
   background: var(--cx-surface-subtle);
-  transition: border-color 0.13s ease, background 0.13s ease;
+  transition: border-color 0.14s ease, background 0.14s ease, box-shadow 0.14s ease;
 }
 .row:hover {
   border-color: var(--cx-hair-strong);
-  background: var(--cx-surface-2);
+  background: var(--cx-surface);
+  box-shadow: var(--cx-shadow);
 }
 .row-on {
   border-color: color-mix(in oklab, var(--color-ember-500) 40%, var(--cx-hair));
-  background: color-mix(in oklab, var(--color-ember-500) 6%, var(--cx-surface));
+  background: var(--cx-ember-bg);
 }
 .icon-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 28px;
-  height: 28px;
+  width: 30px;
+  height: 30px;
   padding: 0;
-  border-radius: 7px;
+  border-radius: 999px;
   border: 1px solid transparent;
   background: transparent;
   color: var(--color-ink-400);
   cursor: pointer;
-  transition: background 0.13s ease, color 0.13s ease;
+  transition: background 0.14s ease, color 0.14s ease;
 }
 .icon-btn:hover {
   background: var(--cx-surface-2);
@@ -877,35 +921,35 @@ mark.anchor-revised {
   display: flex;
   align-items: flex-start;
   gap: 8px;
-  padding: 9px 11px;
+  padding: 11px 14px;
   border-radius: var(--cx-radius-sm);
-  border: 1px solid var(--cx-hair);
+  border: 1px solid transparent;
   background: var(--cx-surface-2);
-  font-size: 11.5px;
+  font-size: 12px;
   line-height: 1.65;
-  color: var(--color-ink-300);
+  color: var(--color-ink-200);
 }
 .note-info {
-  border-color: color-mix(in oklab, var(--color-sky-500) 26%, transparent);
-  background: color-mix(in oklab, var(--color-sky-500) 7%, transparent);
+  background: var(--cx-info-bg);
+  color: var(--color-ink-100);
 }
 .note-warn {
-  border-color: color-mix(in oklab, var(--color-amber-ink) 28%, transparent);
-  background: color-mix(in oklab, var(--color-amber-ink) 8%, transparent);
+  background: var(--cx-warn-bg);
+  color: var(--color-ink-100);
 }
 .note-ico {
   flex: none;
   margin-top: 2px;
 }
 .note-info .note-ico {
-  color: var(--color-sky-400);
+  color: var(--cx-info-fg);
 }
 .note-warn .note-ico {
-  color: var(--color-amber-ink);
+  color: var(--cx-warn-fg);
 }
 .divider {
   height: 1px;
   background: var(--cx-hair);
   border: 0;
-  margin: 12px 0;
+  margin: 14px 0;
 }

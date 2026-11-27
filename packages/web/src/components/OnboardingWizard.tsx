@@ -43,7 +43,7 @@ export function OnboardingWizard(props: {
   return (
     <div
       ref={modalRef}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-ink-950/80 p-4 backdrop-blur-sm"
+      className="cx-sheet-backdrop fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6"
       data-shot="wizard"
       role="dialog"
       aria-modal="true"
@@ -51,12 +51,12 @@ export function OnboardingWizard(props: {
       onClick={props.onClose}
     >
       <section
-        className="card accent-bar accent-ember w-full max-w-xl"
+        className="cx-sheet w-full max-w-xl rounded-3xl"
         onClick={(event) => event.stopPropagation()}
       >
         <header className="card-head">
-          <div className="flex min-w-0 items-center gap-2.5">
-            <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-ember-500/15 text-ember-400">
+          <div className="flex min-w-0 items-center gap-3">
+            <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[var(--cx-ember-bg)] text-ember-500">
               <Icon name="rocket" size={18} />
             </span>
             <div className="min-w-0">
@@ -66,7 +66,7 @@ export function OnboardingWizard(props: {
           </div>
           <button
             type="button"
-            className="btn btn-quiet ml-auto shrink-0 px-2.5 py-1 text-[12px]"
+            className="btn btn-quiet btn-pill ml-auto shrink-0 px-3 py-1.5 text-[12px]"
             onClick={props.onClose}
             data-shot="wizard-skip"
           >
@@ -114,7 +114,7 @@ export function OnboardingWizard(props: {
             {step.points.map((point) => (
               <li
                 key={point}
-                className="flex items-start gap-2 rounded-[10px] border border-ink-800 bg-ink-850/40 px-2.5 py-1.5 text-[12px] leading-relaxed text-ink-300"
+                className="flex items-start gap-2.5 rounded-xl border border-[var(--cx-hair)] bg-[var(--cx-surface-subtle)] px-3 py-2 text-[12px] leading-relaxed text-ink-300"
               >
                 <Icon name="check" size={13} className="mt-0.5 shrink-0 text-mint-400" />
                 <span className="min-w-0">{point}</span>
@@ -136,7 +136,7 @@ export function OnboardingWizard(props: {
             </button>
             <button
               type="button"
-              className="btn btn-primary inline-flex items-center gap-1.5 px-3 py-1.5 text-[12.5px]"
+              className="btn btn-primary btn-pill inline-flex items-center gap-1.5 px-4 py-1.5 text-[12.5px]"
               onClick={() => (last ? props.onClose() : setIndex((current) => current + 1))}
               data-shot="wizard-next"
             >

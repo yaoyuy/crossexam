@@ -41,11 +41,11 @@ export function HomePage(props: {
           <div className="flex min-w-0 flex-col justify-between p-6 sm:p-8">
             <div>
               <div className="flex flex-wrap items-center gap-2 text-[11.5px] text-ink-400">
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-ember-500/30 bg-ember-500/10 px-2.5 py-0.5 font-medium text-ember-400">
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--cx-ember-bg)] px-3 py-1 font-medium text-ember-400">
                   <Icon name="rocket" size={12} />
                   多 Agent 对抗式面试沙盘
                 </span>
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-mint-500/25 bg-mint-500/8 px-2.5 py-0.5 text-mint-400">
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--cx-ok-bg)] px-3 py-1 font-medium text-[var(--cx-ok-fg)]">
                   免 API Key 可离线跑完整场
                 </span>
               </div>
@@ -64,7 +64,7 @@ export function HomePage(props: {
               <div className="flex flex-wrap items-center gap-2.5">
                 <button
                   type="button"
-                  className="btn btn-primary px-4 py-2 text-[13px]"
+                  className="btn btn-primary btn-pill px-5 py-2.5 text-[13px]"
                   onClick={props.onUseDemo}
                   disabled={props.busy}
                   data-shot="home-demo"
@@ -74,7 +74,7 @@ export function HomePage(props: {
                 </button>
                 <button
                   type="button"
-                  className="btn px-3.5 py-2 text-[13px]"
+                  className="btn btn-pill px-4 py-2 text-[13px]"
                   onClick={props.onOpenWizard}
                   data-shot="home-wizard"
                 >
@@ -82,7 +82,7 @@ export function HomePage(props: {
                 </button>
                 <button
                   type="button"
-                  className="btn btn-quiet px-3.5 py-2 text-[13px] text-ink-200"
+                  className="btn btn-quiet btn-pill px-4 py-2 text-[13px] text-ink-200"
                   onClick={() => props.onOpenPage('intake')}
                   data-shot="home-to-intake"
                 >
@@ -161,7 +161,7 @@ export function HomePage(props: {
 
       {/* ---------- 最近一场摘要 ---------- */}
       <section
-        className="flex flex-col gap-2 rounded-[10px] border border-[var(--cx-hair)] bg-[var(--cx-surface)] px-5 py-4"
+        className="card flex flex-col gap-2 px-5 py-4"
         data-shot="home-latest"
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
