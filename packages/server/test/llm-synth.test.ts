@@ -283,4 +283,31 @@ describe('兜底跑一整场：每一道闸门都要真的过', () => {
     const { dir } = await runFallback();
     expect(readdirSync(dir)).toEqual([]);
   });
+
+  it('简历中包含 ## 二级标题时不会被 section() 提前截断', async () => {
+    const mdResume = [
+      '# 张三',
+      '## 工作经历',
+      '主导重构支付网关，把峰值 TPS 从 1200 提升到 4800，故障恢复时间缩短到 30 秒。',
+      '## 项目经历',
+      '设计并落地灰度发布平台，覆盖 18 个核心微服务，发布回滚耗时从 15 分钟降到 1 分钟。',
+      '## 教育背景',
+      '2018-2022 某大学 计算机科学与技术 本科',
+    ].join(NL);
+    const req = stageRequest(
+      'extract',
+      EXTRACT_SYSTEM,
+      buildExtractPrompt({ resumeText: mdResume, outline: segmentResume(mdResume), jdText: JD_TEXT, maxClaims: 12 }),
+    );
+    const raw = synthesizeText(req);
+    expect(raw).not.toBeNull();
+    const parsed = parseLlmOutput(claimListSchema, raw!);
+    if (!parsed.ok) throw new Error('解析失败：' + parsed.error);
+    const quotes = parsed.value.claims.map((c) => c.quote).join('\n');
+    expect(quotes).toContain('支付网关');
+    expect(quotes).toContain('灰度发布平台');
+    for (const claim of parsed.value.claims) {
+      expect(resolveAnchor(mdResume, { quote: claim.quote }).ok).toBe(true);
+    }
+  });
 });

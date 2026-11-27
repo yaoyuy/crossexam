@@ -311,3 +311,105 @@ describe('模型清单', function () {
     expect(listed.error).toContain('404');
   });
 });
+
+describe('韧性层：并发信号量、重试策略与流式空闲看门狗', function () {
+  it('并发信号量限制同时在飞的请求数不超过 maxConcurrency', async function () {
+    let inFlight = 0;
+    let maxSeen = 0;
+    const client = createLiveClient({
+      ...CONFIG,
+      maxConcurrency: 2,
+      fetchImpl: (async function () {
+        inFlight += 1;
+        if (inFlight > maxSeen) maxSeen = inFlight;
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        inFlight -= 1;
+        return jsonResponse({
+          choices: [{ message: { content: '{"ok":true}' } }],
+          usage: { prompt_tokens: 1, completion_tokens: 1 },
+        });
+      }) as unknown as typeof fetch,
+    });
+
+    const results = await Promise.all(
+      Array.from({ length: 6 }, () => client.complete(baseRequest())),
+    );
+    expect(results).toHaveLength(6);
+    expect(maxSeen).toBeLessThanOrEqual(2);
+  });
+
+  it('遇到 429 与网络抖动会指数退避重试并在恢复后成功', async function () {
+    let attempts = 0;
+    const client = createLiveClient({
+      ...CONFIG,
+      maxRetries: 2,
+      retryBaseDelayMs: 5,
+      fetchImpl: (async function () {
+        attempts += 1;
+        if (attempts === 1) return jsonResponse({ error: 'rate limited' }, 429);
+        if (attempts === 2) throw new TypeError('network jitter');
+        return jsonResponse({
+          choices: [{ message: { content: '{"recovered":true}' } }],
+          usage: { prompt_tokens: 3, completion_tokens: 2 },
+        });
+      }) as unknown as typeof fetch,
+    });
+
+    const result = await client.complete(baseRequest());
+    expect(attempts).toBe(3);
+    expect(result.text).toBe('{"recovered":true}');
+  });
+
+  it('遇到 400 / 401 / 403 / 422 立即失败不重试', async function () {
+    for (const status of [400, 401, 403, 422]) {
+      let attempts = 0;
+      const client = createLiveClient({
+        ...CONFIG,
+        maxRetries: 2,
+        retryBaseDelayMs: 1,
+        fetchImpl: (async function () {
+          attempts += 1;
+          return jsonResponse({ error: 'client error ' + String(status) }, status);
+        }) as unknown as typeof fetch,
+      });
+      const err = await classifyLlmError(() => client.complete(baseRequest()));
+      expect(attempts).toBe(1);
+      expect(err.message).toContain(String(status));
+    }
+  });
+
+  it('流式读取超过空闲超时未收到新分片时自动 abort 并抛出错误', async function () {
+    let aborted = false;
+    const client = createLiveClient({
+      ...CONFIG,
+      maxRetries: 0,
+      streamIdleTimeoutMs: 40,
+      fetchImpl: (async function (_input: RequestInfo | URL, init?: RequestInit) {
+        init?.signal?.addEventListener('abort', () => {
+          aborted = true;
+        });
+        const hanging = new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(new TextEncoder().encode('data: ' + JSON.stringify(delta('第一段')) + '\n\n'));
+            // 之后不再推数据也不关闭，模拟上游卡死
+          },
+        });
+        return new Response(hanging, {
+          status: 200,
+          headers: { 'content-type': 'text/event-stream' },
+        });
+      }) as unknown as typeof fetch,
+    });
+
+    const received: string[] = [];
+    const err = await classifyLlmError(async () => {
+      for await (const ev of client.stream(baseRequest())) {
+        if (ev.type === 'delta') received.push(ev.text);
+      }
+    });
+    expect(received).toEqual(['第一段']);
+    expect(aborted).toBe(true);
+    expect(err.code).toBe('http-error');
+    expect(err.message).toContain('空闲超时');
+  });
+});

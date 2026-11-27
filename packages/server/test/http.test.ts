@@ -980,3 +980,105 @@ describe('岗位模板库', () => {
     expect(((await res.json()) as { error: string }).error).toContain('没有这套模板');
   });
 });
+
+describe('HTTP 安全边界与并发 run 互斥锁', () => {
+  it('响应统一携带 X-Content-Type-Options: nosniff', async () => {
+    const t = rig();
+    const res = await t.app.request('/api/health');
+    expect(res.status).toBe(200);
+    expect(res.headers.get('x-content-type-options')).toBe('nosniff');
+  });
+
+  it('简历超过 MAX_RESUME_CHARS (50,000) 时明确返回 400', async () => {
+    const t = rig();
+    const res = await createSession(t, { resumeText: '历'.repeat(50_001), jobTitle: '后端工程师' });
+    expect(res.status).toBe(400);
+    const body = (await res.json()) as { error: string };
+    expect(body.error).toContain('50000');
+  });
+
+  it('写入类路由拦截非法跨站 Origin 返回 403，放行本地 Origin 与无 Origin 请求', async () => {
+    const t = rig();
+    const evil = await t.app.request('/api/sessions', {
+      method: 'POST',
+      headers: { ...JSON_HEADERS, origin: 'https://evil.example' },
+      body: JSON.stringify({ resumeText: RESUME, jobTitle: '后端工程师' }),
+    });
+    expect(evil.status).toBe(403);
+    expect(evil.headers.get('x-content-type-options')).toBe('nosniff');
+
+    for (const origin of ['http://localhost:5173', 'http://127.0.0.1:3000', 'http://[::1]:5173']) {
+      const ok = await t.app.request('/api/sessions', {
+        method: 'POST',
+        headers: { ...JSON_HEADERS, origin },
+        body: JSON.stringify({ resumeText: RESUME, jobTitle: '后端工程师' }),
+      });
+      expect(ok.status).toBe(201);
+    }
+  });
+
+  it('JSON 写入请求体超过 1 MB 返回 413', async () => {
+    const t = rig();
+    const hugeBody = JSON.stringify({ resumeText: 'a'.repeat(1_100_000) });
+    const res = await t.app.request('/api/sessions', {
+      method: 'POST',
+      headers: { ...JSON_HEADERS, 'content-length': String(hugeBody.length) },
+      body: hugeBody,
+    });
+    expect(res.status).toBe(413);
+  });
+
+  it('同一 sessionId 并发触发 POST /api/sessions/:id/run 时第二个请求返回 409，且结束后释放锁', async () => {
+    const db = openDatabase({ path: ':memory:' });
+    migrate(db);
+    opened.push(db);
+
+    let releaseFirst!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      releaseFirst = resolve;
+    });
+    const inner = scripted();
+    let blockedOnce = false;
+    const slowClient = {
+      mode: inner.mode,
+      async complete(req: Parameters<typeof inner.complete>[0]) {
+        if (!blockedOnce) {
+          blockedOnce = true;
+          await gate;
+        }
+        return inner.complete(req);
+      },
+      stream: inner.stream,
+    };
+    const app = createApp({ db, client: slowClient, cassetteDir: '.tmp/fixtures' });
+    const created = await app.request('/api/sessions', {
+      method: 'POST',
+      headers: JSON_HEADERS,
+      body: JSON.stringify({ resumeText: RESUME, jobTitle: '后端工程师' }),
+    });
+    expect(created.status).toBe(201);
+    const { id } = (await created.json()) as { id: string };
+
+    // 发起第一个 run（卡在 gate 上）
+    const firstPromise = app.request('/api/sessions/' + id + '/run?stream=0', { method: 'POST' });
+    // 等一个微任务确保第一个请求已拿锁并进入异步执行
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    // 并发第二个 run 必须立即被互斥锁拒绝并返回 409
+    const secondRes = await app.request('/api/sessions/' + id + '/run?stream=0', { method: 'POST' });
+    expect(secondRes.status).toBe(409);
+    const secondBody = (await secondRes.json()) as { code: string; error: string };
+    expect(secondBody.code).toBe('session-running');
+
+    // 放行第一个 run，等待完成
+    releaseFirst();
+    const firstRes = await firstPromise;
+    expect(firstRes.status).toBe(200);
+
+    // 结束后锁已释放：再请求不会报 session-running（而是报「已经跑过了」409）
+    const thirdRes = await app.request('/api/sessions/' + id + '/run?stream=0', { method: 'POST' });
+    expect(thirdRes.status).toBe(409);
+    const thirdBody = (await thirdRes.json()) as { code?: string; error: string };
+    expect(thirdBody.code).not.toBe('session-running');
+  });
+});

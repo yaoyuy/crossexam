@@ -168,7 +168,52 @@ function linesOf(text: string): string[] {
   return text.split(NL);
 }
 
-/** 取某个二级标题之后、下一个二级标题之前的内容。标题用 startsWith：提示词里的标题带括号补充说明。 */
+/**
+ * prompts.ts 中各个阶段构造的二级标题白名单（静态前缀 + 动态数字标题）。
+ * section() 只在遇到已知提示词区块标题时才结束当前区块，
+ * 避免用户上传带 `## 工作经历` 等 Markdown 二级标题的简历时被提前截断。
+ */
+const KNOWN_PROMPT_HEADING_PREFIXES: readonly string[] = [
+  '## 目标岗位 JD',
+  '## 目标岗位',
+  '## 简历原文',
+  '## 本次要抽取的主张条数上限',
+  '## JD 原文',
+  '## 岗位要求',
+  '## 这份简历里可以被引用的主张',
+  '## 你可以追问的主张',
+  '## 你此前问过的问题',
+  '## 面试官的问题',
+  '## 本轮其他面试官问过的问题',
+  '## 你的简历原文',
+  '## 待判定主张',
+  '## 这场追问的全部问答',
+  '## 被质疑的主张',
+  '## 复盘结论',
+  '## 追问过程',
+  '## 用户的描述',
+  '## 求职者简历',
+  '## 岗位（sourceId',
+  '## 简历里可以被引用的主张',
+  '## 输出要求',
+];
+
+const KNOWN_PROMPT_HEADING_PATTERNS: readonly RegExp[] = [
+  /^## 第 [0-9]+ 份 JD：/,
+  /^## 本次最多抽 [0-9]+ 条$/,
+  /^## 从 [0-9]+ 份 JD 里抽出来的要求/,
+  /^## 本轮是第 [0-9]+ 轮追问$/,
+  /^## 本轮最多问 [0-9]+ 条$/,
+  /^## 这一版的收敛程度/,
+];
+
+function isKnownPromptHeading(line: string): boolean {
+  if (!line.startsWith('## ')) return false;
+  if (KNOWN_PROMPT_HEADING_PREFIXES.some((prefix) => line.startsWith(prefix))) return true;
+  return KNOWN_PROMPT_HEADING_PATTERNS.some((pattern) => pattern.test(line));
+}
+
+/** 取某个二级标题之后、下一个已知提示词二级标题之前的内容。标题用 startsWith：提示词里的标题带括号补充说明。 */
 function section(text: string, heading: string): string {
   const all = linesOf(text);
   let start = -1;
@@ -179,7 +224,7 @@ function section(text: string, heading: string): string {
   const kept: string[] = [];
   for (let i = start + 1; i < all.length; i += 1) {
     const line = all[i] ?? '';
-    if (line.startsWith('## ')) break;
+    if (isKnownPromptHeading(line)) break;
     kept.push(line);
   }
   return kept.join(NL).trim();

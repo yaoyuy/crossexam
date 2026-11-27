@@ -142,7 +142,13 @@ export async function extractResumeFromFile(options: ExtractOptions): Promise<Im
     } catch (error) {
       if (error instanceof Error && error.name === 'PdfImportError') {
         const code = (error as { code?: string }).code;
-        throw new ImportError(code === 'pdf-no-text' ? 'pdf-no-text' : 'pdf-broken', error.message);
+        const mapped: ImportErrorCode =
+          code === 'pdf-no-text'
+            ? 'pdf-no-text'
+            : code === 'pdf-too-many-pages'
+              ? 'too-large'
+              : 'pdf-broken';
+        throw new ImportError(mapped, error.message);
       }
       throw error;
     }
@@ -152,7 +158,7 @@ export async function extractResumeFromFile(options: ExtractOptions): Promise<Im
       raw = docxToText(bytes);
     } catch (error) {
       if (error instanceof ZipError) {
-        throw new ImportError('broken', error.message);
+        throw new ImportError(error.code === 'zip-too-large' ? 'too-large' : 'broken', error.message);
       }
       throw error;
     }

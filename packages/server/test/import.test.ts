@@ -1,5 +1,7 @@
 import { readFileSync } from 'node:fs';
+import { deflateRawSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
+import { decodeXmlEntities } from '../src/import/docx.ts';
 import {
   decodePlainText,
   extractResumeFromFile,
@@ -10,6 +12,7 @@ import {
   MAX_IMPORT_BYTES,
   normalizeImportedText,
 } from '../src/import/index.ts';
+import { MAX_ZIP_ENTRIES, readZipEntry } from '../src/import/zip.ts';
 
 /** 夹具都是合成内容（李雷），不是任何真人的简历；来源见同目录 README.md。 */
 function fixture(name: string): Uint8Array {
@@ -134,5 +137,137 @@ describe('文本与错误分支', () => {
     expect(normalizeImportedText('a\r\nb\r\n')).toBe('a\nb');
     expect(normalizeImportedText('\n\na\n')).toBe('a');
     expect(normalizeImportedText('')).toBe('');
+  });
+});
+
+/** 构造测试用最小 ZIP（支持 store / deflate，并允许伪造头字段用于安全边界测试）。 */
+function buildTestZip(
+  entries: {
+    name: string;
+    rawData: Uint8Array;
+    method: 0 | 8;
+    declaredUncompressedSize?: number;
+  }[],
+): Uint8Array {
+  const locals: Uint8Array[] = [];
+  const centrals: Uint8Array[] = [];
+  let offset = 0;
+
+  for (const item of entries) {
+    const nameBytes = new TextEncoder().encode(item.name);
+    const local = new Uint8Array(30 + nameBytes.length + item.rawData.length);
+    const lv = new DataView(local.buffer);
+    lv.setUint32(0, 0x04034b50, true);
+    lv.setUint16(4, 20, true);
+    lv.setUint16(8, item.method, true);
+    lv.setUint32(18, item.rawData.length, true);
+    lv.setUint32(22, item.declaredUncompressedSize ?? item.rawData.length, true);
+    lv.setUint16(26, nameBytes.length, true);
+    local.set(nameBytes, 30);
+    local.set(item.rawData, 30 + nameBytes.length);
+    locals.push(local);
+
+    const central = new Uint8Array(46 + nameBytes.length);
+    const cv = new DataView(central.buffer);
+    cv.setUint32(0, 0x02014b50, true);
+    cv.setUint16(4, 20, true);
+    cv.setUint16(6, 20, true);
+    cv.setUint16(10, item.method, true);
+    cv.setUint32(20, item.rawData.length, true);
+    cv.setUint32(24, item.declaredUncompressedSize ?? item.rawData.length, true);
+    cv.setUint16(28, nameBytes.length, true);
+    cv.setUint32(42, offset, true);
+    central.set(nameBytes, 46);
+    centrals.push(central);
+
+    offset += local.length;
+  }
+
+  const centralSize = centrals.reduce((sum, part) => sum + part.length, 0);
+  const eocd = new Uint8Array(22);
+  const ev = new DataView(eocd.buffer);
+  ev.setUint32(0, 0x06054b50, true);
+  ev.setUint16(8, entries.length, true);
+  ev.setUint16(10, entries.length, true);
+  ev.setUint32(12, centralSize, true);
+  ev.setUint32(16, offset, true);
+
+  const total = offset + centralSize + eocd.length;
+  const out = new Uint8Array(total);
+  let pos = 0;
+  for (const part of locals) { out.set(part, pos); pos += part.length; }
+  for (const part of centrals) { out.set(part, pos); pos += part.length; }
+  out.set(eocd, pos);
+  return out;
+}
+
+describe('安全边界：ZIP 炸弹、畸形 XML 实体与 PDF 页数上限', () => {
+  it('拒绝解压后超过 10 MB 的 ZIP 炸弹（即使头里谎报解压大小）', async () => {
+    const bombPlain = new Uint8Array(11 * 1024 * 1024);
+    const bombCompressed = new Uint8Array(deflateRawSync(bombPlain));
+    // 故意把 central directory 里的 uncompressedSize 伪造成 128，逼 inflateRawSync 的 maxOutputLength 拦截
+    const zip = buildTestZip([
+      {
+        name: 'word/document.xml',
+        rawData: bombCompressed,
+        method: 8,
+        declaredUncompressedSize: 128,
+      },
+    ]);
+    expect(await codeOf('bomb.docx', zip)).toBe('too-large');
+  });
+
+  it('拒绝条目总数超过上限（500）的压缩包', async () => {
+    const entries = Array.from({ length: MAX_ZIP_ENTRIES + 1 }, (_, i) => ({
+      name: 'f' + String(i) + '.txt',
+      rawData: new Uint8Array([97]),
+      method: 0 as const,
+    }));
+    const zip = buildTestZip(entries);
+    expect(await codeOf('many.docx', zip)).toBe('broken');
+  });
+
+  it('readZipEntry 按目标名定位后再解压，不会被无关损坏条目拖垮', () => {
+    const validXml = new TextEncoder().encode('<w:body><w:p><w:t>OK</w:t></w:p></w:body>');
+    const zip = buildTestZip([
+      {
+        name: 'unrelated-bomb.bin',
+        rawData: new Uint8Array([0xff, 0xff, 0xff]),
+        method: 8,
+        declaredUncompressedSize: 99 * 1024 * 1024,
+      },
+      {
+        name: 'word/document.xml',
+        rawData: new Uint8Array(deflateRawSync(validXml)),
+        method: 8,
+        declaredUncompressedSize: validXml.length,
+      },
+    ]);
+    const extracted = readZipEntry(zip, 'word/document.xml');
+    expect(extracted).not.toBeNull();
+    expect(new TextDecoder().decode(extracted!)).toContain('OK');
+  });
+
+  it('畸形 XML 数字实体不会触发 RangeError，原样保留', () => {
+    expect(decodeXmlEntities('A&#x110000;B&#999999999;C&#65;&#x42;')).toBe('A&#x110000;B&#999999999;CAB');
+  });
+
+  it('超过 30 页的 PDF 直接给出友好中文提示而不是阻塞提取', async () => {
+    const pageCount = 31;
+    const kids = Array.from({ length: pageCount }, (_, i) => String(i + 3) + ' 0 R').join(' ');
+    const objs: string[] = [
+      '%PDF-1.4',
+      '1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj',
+      '2 0 obj << /Type /Pages /Kids [' + kids + '] /Count ' + String(pageCount) + ' >> endobj',
+    ];
+    for (let i = 0; i < pageCount; i += 1) {
+      objs.push(
+        String(i + 3) + ' 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] >> endobj',
+      );
+    }
+    objs.push('trailer << /Root 1 0 R >>', '%%EOF');
+    const make = (): Uint8Array => new TextEncoder().encode(objs.join('\n'));
+    expect(await codeOf('huge.pdf', make())).toBe('too-large');
+    await expect(extractResumeFromFile({ name: 'huge.pdf', bytes: make() })).rejects.toThrow(/超过简历导入上限/);
   });
 });

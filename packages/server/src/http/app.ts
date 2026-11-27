@@ -12,6 +12,7 @@
 
 import { Hono } from 'hono';
 import type { Context } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
 import { streamSSE } from 'hono/streaming';
 import {
   DEFAULT_BUDGET,
@@ -95,6 +96,24 @@ import type { DraftOutcome } from '../orchestrator/optimize.ts';
 
 /** 简历短于这个长度就没法抽出可被追问的主张，与其跑一盘空的不如直接说清楚 */
 const MIN_RESUME_CHARS = 30;
+/** 简历超过这个长度容易撑爆提示词与内存，直接拒绝并提示精简 */
+export const MAX_RESUME_CHARS = 50_000;
+/** 请求体大小保护：文件导入 9 MB，其余 JSON 写入接口 1 MB */
+const MAX_IMPORT_BODY_BYTES = 9 * 1024 * 1024;
+const MAX_JSON_BODY_BYTES = 1 * 1024 * 1024;
+const WRITE_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
+/** 进程内并发运行互斥锁：同一 sessionId 同一时间只允许跑一场 */
+const runningSessions = new Set<string>();
+
+function isAllowedLocalOrigin(origin: string): boolean {
+  try {
+    const url = new URL(origin);
+    if (url.protocol !== 'http:' || url.origin !== origin) return false;
+    return url.hostname === 'localhost' || url.hostname === '127.0.0.1' || url.hostname === '[::1]';
+  } catch {
+    return false;
+  }
+}
 
 /**
  * 离线卡带不够用时，给用户的两条出路。
@@ -438,6 +457,41 @@ export function createApp(opts: AppOptions): Hono {
   };
   const app = new Hono();
 
+  // 全站统一安全响应头
+  app.use('*', async (c, next) => {
+    await next();
+    c.header('X-Content-Type-Options', 'nosniff');
+  });
+
+  // 写入类路由的轻量 Origin 校验：仅放行本地回环来源，不带 Origin 的同进程测试/CLI 放行
+  app.use('/api/*', async (c, next) => {
+    if (WRITE_METHODS.has(c.req.method.toUpperCase())) {
+      const origin = c.req.header('origin');
+      if (origin !== undefined && origin !== '' && !isAllowedLocalOrigin(origin)) {
+        return c.json({ error: '拒绝来自非本地来源的写入请求。' }, 403);
+      }
+    }
+    await next();
+  });
+
+  // 请求体大小保护：/api/import 上限 9 MB，其余接口上限 1 MB
+  const importBodyLimit = bodyLimit({
+    maxSize: MAX_IMPORT_BODY_BYTES,
+    onError: (c) => c.json({ error: '上传请求体超过 9 MB 上限，已拒绝处理。' }, 413),
+  });
+  const jsonBodyLimit = bodyLimit({
+    maxSize: MAX_JSON_BODY_BYTES,
+    onError: (c) => c.json({ error: '请求体超过 1 MB 上限，已拒绝处理。' }, 413),
+  });
+  app.use('/api/import', importBodyLimit);
+  app.use('/api/*', async (c, next) => {
+    if (c.req.path === '/api/import' || !WRITE_METHODS.has(c.req.method.toUpperCase())) {
+      await next();
+      return;
+    }
+    return jsonBodyLimit(c, next);
+  });
+
   /**
    * 建档输入的读取与校验：POST /api/sessions 与 POST /api/preflight 共用同一份。
    *
@@ -454,6 +508,17 @@ export function createApp(opts: AppOptions): Hono {
     const resumeText = given === '' && useDemo ? DEMO_RESUME : given;
     if (resumeText.length < MIN_RESUME_CHARS) {
       return { ok: false, error: '简历太短了：至少 ' + String(MIN_RESUME_CHARS) + ' 个字符，才有东西可追问。' };
+    }
+    if (resumeText.length > MAX_RESUME_CHARS) {
+      return {
+        ok: false,
+        error:
+          '简历太长了：最多支持 ' +
+          String(MAX_RESUME_CHARS) +
+          ' 个字符（当前 ' +
+          String(resumeText.length) +
+          ' 字符），请精简后再试。',
+      };
     }
     const jobTitle = textField(body['jobTitle']) || (useDemo ? DEMO_TITLE : '未填写岗位');
     const jds = jdsOf(body['jds'], textField(body['jdText']) || (useDemo ? DEMO_JD : ''));
@@ -1235,6 +1300,11 @@ export function createApp(opts: AppOptions): Hono {
       maxClaims,
     };
 
+    if (runningSessions.has(id)) {
+      return c.json({ error: '该会话正在运行中，请等待当前质询完成。', code: 'session-running' }, 409);
+    }
+    runningSessions.add(id);
+
     if (c.req.query('stream') === '0') {
       try {
         const result = await runAndPersist(runInput);
@@ -1243,6 +1313,8 @@ export function createApp(opts: AppOptions): Hono {
         const message = messageOf(err);
         // 结构化错误体：界面按 code 说人话、按 hint 给出路
         return c.json(errorBodyOf(err), message.includes('已经跑过了') ? 409 : 500);
+      } finally {
+        runningSessions.delete(id);
       }
     }
 
@@ -1262,6 +1334,8 @@ export function createApp(opts: AppOptions): Hono {
         await stream.writeSSE({ event: 'result', data: JSON.stringify(summaryOf(result)) });
       } catch (err) {
         await stream.writeSSE({ event: 'fatal', data: JSON.stringify(fatalEvent(err)) });
+      } finally {
+        runningSessions.delete(id);
       }
     });
   });

@@ -12,6 +12,8 @@ import { extractText, getDocumentProxy } from 'unpdf';
  * 体积 2 MB 级），代价与理由记在 docs/adr/0007。
  */
 
+export const MAX_PDF_PAGES = 30;
+
 export class PdfImportError extends Error {
   readonly code: string;
 
@@ -27,11 +29,22 @@ export async function pdfToText(buffer: Uint8Array): Promise<string> {
   let pages: number;
   try {
     const document = await getDocumentProxy(buffer);
+    if (document.numPages > MAX_PDF_PAGES) {
+      throw new PdfImportError(
+        'pdf-too-many-pages',
+        '这份 PDF 共 ' +
+          String(document.numPages) +
+          ' 页，超过简历导入上限（最多 ' +
+          String(MAX_PDF_PAGES) +
+          ' 页）。请拆分后只保留简历页再试，或直接粘贴正文。',
+      );
+    }
     const result = await extractText(document, { mergePages: true });
     text = result.text;
     // mergePages: true 时 unpdf 直接给一段拼好的文字（类型层面保证是 string）
     pages = result.totalPages;
   } catch (error) {
+    if (error instanceof PdfImportError) throw error;
     const detail = error instanceof Error ? error.message : String(error);
     throw new PdfImportError('pdf-broken', '这份 PDF 读不出来：' + detail);
   }

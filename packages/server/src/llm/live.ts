@@ -17,6 +17,16 @@ import type { LlmClient, LlmMode, LlmRequest, LlmResult, LlmStreamEvent, LlmUsag
 export const DEFAULT_TIMEOUT_MS = 120000;
 /** 拉模型清单的独立超时：它只是给界面铺选项，慢一点就该放弃。 */
 export const LIST_TIMEOUT_MS = 15000;
+/** 真实调用默认并发上限：防止同一场多面试官并行把上游打成 429。 */
+export const DEFAULT_MAX_CONCURRENCY = 4;
+/** 遇到 429/502/503/504 或网络抖动时的默认最大重试次数。 */
+export const DEFAULT_MAX_RETRIES = 2;
+/** 指数退避基数毫秒。 */
+export const DEFAULT_RETRY_BASE_DELAY_MS = 400;
+/** 流式读取相邻 chunk 最大空闲时间（35s 无新分片自动 abort）。 */
+export const DEFAULT_STREAM_IDLE_TIMEOUT_MS = 35_000;
+
+const RETRYABLE_STATUS = new Set([429, 502, 503, 504]);
 
 export interface LiveOptions {
   baseUrl?: string;
@@ -25,6 +35,14 @@ export interface LiveOptions {
   /** 给了就录卡带（mode = record）；不给就是纯 live，不留痕。 */
   recordDir?: string;
   timeoutMs?: number;
+  /** 同时在飞的真实模型请求上限（默认 4）。 */
+  maxConcurrency?: number;
+  /** 遇到 429/502/503/504 或网络抖动时的最大重试次数（默认 2）。 */
+  maxRetries?: number;
+  /** 指数退避基数毫秒（默认 400）。 */
+  retryBaseDelayMs?: number;
+  /** 流式读取空闲超时毫秒（默认 35000）。 */
+  streamIdleTimeoutMs?: number;
   fetchImpl?: typeof fetch;
   clock?: () => Date;
 }
@@ -198,14 +216,90 @@ async function failureFrom(res: Response): Promise<LlmError> {
   return new LlmError(code, '模型接口返回 ' + String(res.status) + '：' + snippet);
 }
 
-/** 按行切 SSE。自己切而不是依赖库，是为了保证分片就是原始字节里的事件。 */
-async function* iterSseLines(body: ReadableStream<Uint8Array>): AsyncGenerator<string, void, void> {
+interface Semaphore {
+  acquire(): Promise<void>;
+  release(): void;
+}
+
+function createSemaphore(limit: number): Semaphore {
+  const cap = Math.max(1, Math.floor(limit));
+  let active = 0;
+  const queue: (() => void)[] = [];
+  return {
+    acquire(): Promise<void> {
+      if (active < cap) {
+        active += 1;
+        return Promise.resolve();
+      }
+      return new Promise<void>((resolve) => {
+        queue.push(() => {
+          active += 1;
+          resolve();
+        });
+      });
+    },
+    release(): void {
+      active = Math.max(0, active - 1);
+      const next = queue.shift();
+      if (next !== undefined) next();
+    },
+  };
+}
+
+function sleep(ms: number): Promise<void> {
+  if (ms <= 0) return Promise.resolve();
+  return new Promise<void>((resolve) => {
+    setTimeout(resolve, ms);
+  });
+}
+
+/** 按行切 SSE，带相邻 chunk 空闲超时看门狗。自己切而不是依赖库，是为了保证分片就是原始字节里的事件。 */
+async function* iterSseLines(
+  body: ReadableStream<Uint8Array>,
+  idleTimeoutMs: number,
+  onIdleAbort: () => void,
+): AsyncGenerator<string, void, void> {
   const reader = body.getReader();
   const decoder = new TextDecoder();
   let buf = '';
+  let idleTimedOut = false;
+
+  const readWithWatchdog = async (): Promise<ReadableStreamReadResult<Uint8Array>> => {
+    let idleTimer: ReturnType<typeof setTimeout> | undefined;
+    if (idleTimeoutMs > 0 && Number.isFinite(idleTimeoutMs)) {
+      idleTimer = setTimeout(() => {
+        idleTimedOut = true;
+        onIdleAbort();
+        void reader.cancel('stream-idle-timeout').catch(() => undefined);
+      }, idleTimeoutMs);
+    }
+    try {
+      return await reader.read();
+    } finally {
+      if (idleTimer !== undefined) clearTimeout(idleTimer);
+    }
+  };
+
   try {
     for (;;) {
-      const step = await reader.read();
+      let step: ReadableStreamReadResult<Uint8Array>;
+      try {
+        step = await readWithWatchdog();
+      } catch (err) {
+        if (idleTimedOut) {
+          throw new LlmError(
+            'http-error',
+            '模型流式响应空闲超时（超过 ' + String(idleTimeoutMs) + 'ms 未收到新分片）',
+          );
+        }
+        throw err;
+      }
+      if (idleTimedOut) {
+        throw new LlmError(
+          'http-error',
+          '模型流式响应空闲超时（超过 ' + String(idleTimeoutMs) + 'ms 未收到新分片）',
+        );
+      }
       if (step.done) break;
       buf += decoder.decode(step.value, { stream: true });
       let idx = buf.indexOf('\n');
@@ -269,171 +363,206 @@ export function createLiveClient(opts: LiveOptions = {}): LlmClient {
   const doFetch: typeof fetch = opts.fetchImpl ?? fetch;
   const clock = opts.clock ?? function () { return new Date(); };
   const mode: LlmMode = opts.recordDir === undefined ? 'live' : 'record';
+  const semaphore = createSemaphore(opts.maxConcurrency ?? DEFAULT_MAX_CONCURRENCY);
+  const maxRetries = Math.max(0, Math.floor(opts.maxRetries ?? DEFAULT_MAX_RETRIES));
+  const retryBaseDelayMs = Math.max(0, opts.retryBaseDelayMs ?? DEFAULT_RETRY_BASE_DELAY_MS);
+  const streamIdleTimeoutMs = opts.streamIdleTimeoutMs ?? DEFAULT_STREAM_IDLE_TIMEOUT_MS;
 
-  async function send(req: LlmRequest, stream: boolean): Promise<Response> {
-    const controller = new AbortController();
-    const timer = setTimeout(function () { controller.abort(); }, cfg.timeoutMs);
-    let res: Response;
-    try {
-      res = await doFetch(endpointOf(cfg.baseUrl), {
-        method: 'POST',
-        headers: {
-          'content-type': 'application/json',
-          authorization: 'Bearer ' + cfg.apiKey,
-        },
-        body: JSON.stringify(buildPayload(req, cfg.model, stream)),
-        signal: controller.signal,
-      });
-    } catch (err) {
-      clearTimeout(timer);
-      throw new LlmError('http-error', '模型接口请求失败：' + String(err));
-    }
-    if (!res.ok) {
-      clearTimeout(timer);
-      throw await failureFrom(res);
-    }
-    // 流式响应要等读完后才能清掉超时定时器，所以这里把 timer 挂回去。
-    (res as Response & { __timer?: ReturnType<typeof setTimeout> }).__timer = timer;
-    return res;
+  interface SentResponse {
+    res: Response;
+    controller: AbortController;
+    stopTimer: () => void;
   }
 
-  function stopTimer(res: Response): void {
-    const holder = res as Response & { __timer?: ReturnType<typeof setTimeout> };
-    if (holder.__timer !== undefined) {
-      clearTimeout(holder.__timer);
-      delete holder.__timer;
+  async function send(req: LlmRequest, stream: boolean): Promise<SentResponse> {
+    const payload = JSON.stringify(buildPayload(req, cfg.model, stream));
+    for (let attempt = 0; ; attempt += 1) {
+      const controller = new AbortController();
+      let timer: ReturnType<typeof setTimeout> | undefined = setTimeout(function () {
+        controller.abort();
+      }, cfg.timeoutMs);
+      const stopTimer = (): void => {
+        if (timer !== undefined) {
+          clearTimeout(timer);
+          timer = undefined;
+        }
+      };
+
+      let res: Response;
+      try {
+        res = await doFetch(endpointOf(cfg.baseUrl), {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            authorization: 'Bearer ' + cfg.apiKey,
+          },
+          body: payload,
+          signal: controller.signal,
+        });
+      } catch (err) {
+        stopTimer();
+        if (attempt < maxRetries) {
+          await sleep(retryBaseDelayMs * 2 ** attempt);
+          continue;
+        }
+        throw new LlmError('http-error', '模型接口请求失败：' + String(err));
+      }
+
+      if (!res.ok) {
+        stopTimer();
+        if (RETRYABLE_STATUS.has(res.status) && attempt < maxRetries) {
+          await res.body?.cancel().catch(() => undefined);
+          // 429 限流采用更高一级的指数退避，502/503/504 用基础指数退避
+          const tier = res.status === 429 ? attempt + 1 : attempt;
+          await sleep(retryBaseDelayMs * 2 ** tier);
+          continue;
+        }
+        throw await failureFrom(res);
+      }
+
+      return { res, controller, stopTimer };
     }
   }
 
   async function complete(req: LlmRequest): Promise<LlmResult> {
-    const started = Date.now();
-    const res = await send(req, false);
-    stopTimer(res);
-    const digest = digestFor(req);
-
-    let parsed: unknown;
+    await semaphore.acquire();
     try {
-      parsed = await res.json();
-    } catch (err) {
-      throw new LlmError('http-error', '模型接口返回的不是合法 JSON：' + String(err));
-    }
+      const started = Date.now();
+      const sent = await send(req, false);
+      sent.stopTimer();
+      const digest = digestFor(req);
 
-    const top = recordOf(parsed);
-    const choices = top === null ? null : top['choices'];
-    let text = '';
-    let reasoning = '';
-    if (Array.isArray(choices) && choices.length > 0) {
-      const first = recordOf(choices[0]);
-      const message = first === null ? null : recordOf(first['message']);
-      if (message !== null) {
-        if (typeof message['content'] === 'string') text = message['content'];
-        if (typeof message['reasoning_content'] === 'string') reasoning = message['reasoning_content'];
-        else if (typeof message['reasoning'] === 'string') reasoning = message['reasoning'];
+      let parsed: unknown;
+      try {
+        parsed = await sent.res.json();
+      } catch (err) {
+        throw new LlmError('http-error', '模型接口返回的不是合法 JSON：' + String(err));
       }
-    }
 
-    const usage = readUsage(top === null ? null : top['usage']);
-    const result: LlmResult = {
-      text: text,
-      reasoning: reasoning === '' ? undefined : reasoning,
-      usage: usage,
-      digest: digest,
-      replayed: false,
-      elapsedMs: Date.now() - started,
-    };
-
-    if (opts.recordDir !== undefined) {
-      const entry: CassetteEntry = {
-        version: CASSETTE_VERSION,
-        digest: digest,
-        purpose: req.purpose,
-        model: modelFor(req, cfg.model),
-        recordedAt: clock().toISOString(),
-        request: {
-          system: req.system,
-          messages: req.messages.map(function (m) { return { role: m.role, content: m.content }; }),
-          temperature: req.temperature ?? null,
-          maxTokens: req.maxTokens ?? null,
-          json: req.json ?? false,
-        },
-        response: {
-          text: text,
-          reasoning: reasoning === '' ? undefined : reasoning,
-          usage: usage,
-        },
-      };
-      writeCassette(opts.recordDir, entry);
-    }
-
-    return result;
-  }
-
-  async function* stream(req: LlmRequest): AsyncGenerator<LlmStreamEvent, void, void> {
-    const started = Date.now();
-    const res = await send(req, true);
-    const digest = digestFor(req);
-    const chunks: string[] = [];
-    let text = '';
-    let reasoning = '';
-    let usage: LlmUsage = { ...EMPTY_USAGE };
-
-    try {
-      const body = res.body;
-      if (body === null) throw new LlmError('http-error', '模型接口没有返回响应体');
-      for await (const line of iterSseLines(body)) {
-        if (!line.startsWith('data:')) continue;
-        const chunk = parseSseData(line.slice('data:'.length));
-        if (chunk === null) continue;
-        if (chunk.usage !== null) usage = chunk.usage;
-        if (chunk.reasoning !== '') {
-          reasoning += chunk.reasoning;
-          yield { type: 'reasoning', text: chunk.reasoning };
-        }
-        if (chunk.content !== '') {
-          text += chunk.content;
-          chunks.push(chunk.content);
-          yield { type: 'delta', text: chunk.content };
+      const top = recordOf(parsed);
+      const choices = top === null ? null : top['choices'];
+      let text = '';
+      let reasoning = '';
+      if (Array.isArray(choices) && choices.length > 0) {
+        const first = recordOf(choices[0]);
+        const message = first === null ? null : recordOf(first['message']);
+        if (message !== null) {
+          if (typeof message['content'] === 'string') text = message['content'];
+          if (typeof message['reasoning_content'] === 'string') reasoning = message['reasoning_content'];
+          else if (typeof message['reasoning'] === 'string') reasoning = message['reasoning'];
         }
       }
-    } finally {
-      stopTimer(res);
-    }
 
-    if (opts.recordDir !== undefined) {
-      const entry: CassetteEntry = {
-        version: CASSETTE_VERSION,
-        digest: digest,
-        purpose: req.purpose,
-        model: modelFor(req, cfg.model),
-        recordedAt: clock().toISOString(),
-        request: {
-          system: req.system,
-          messages: req.messages.map(function (m) { return { role: m.role, content: m.content }; }),
-          temperature: req.temperature ?? null,
-          maxTokens: req.maxTokens ?? null,
-          json: req.json ?? false,
-        },
-        response: {
-          text: text,
-          reasoning: reasoning === '' ? undefined : reasoning,
-          usage: usage,
-          chunks: chunks,
-        },
-      };
-      writeCassette(opts.recordDir, entry);
-    }
-
-    yield {
-      type: 'done',
-      result: {
+      const usage = readUsage(top === null ? null : top['usage']);
+      const result: LlmResult = {
         text: text,
         reasoning: reasoning === '' ? undefined : reasoning,
         usage: usage,
         digest: digest,
         replayed: false,
         elapsedMs: Date.now() - started,
-      },
-    };
+      };
+
+      if (opts.recordDir !== undefined) {
+        const entry: CassetteEntry = {
+          version: CASSETTE_VERSION,
+          digest: digest,
+          purpose: req.purpose,
+          model: modelFor(req, cfg.model),
+          recordedAt: clock().toISOString(),
+          request: {
+            system: req.system,
+            messages: req.messages.map(function (m) { return { role: m.role, content: m.content }; }),
+            temperature: req.temperature ?? null,
+            maxTokens: req.maxTokens ?? null,
+            json: req.json ?? false,
+          },
+          response: {
+            text: text,
+            reasoning: reasoning === '' ? undefined : reasoning,
+            usage: usage,
+          },
+        };
+        writeCassette(opts.recordDir, entry);
+      }
+
+      return result;
+    } finally {
+      semaphore.release();
+    }
+  }
+
+  async function* stream(req: LlmRequest): AsyncGenerator<LlmStreamEvent, void, void> {
+    await semaphore.acquire();
+    try {
+      const started = Date.now();
+      const sent = await send(req, true);
+      const digest = digestFor(req);
+      const chunks: string[] = [];
+      let text = '';
+      let reasoning = '';
+      let usage: LlmUsage = { ...EMPTY_USAGE };
+
+      try {
+        const body = sent.res.body;
+        if (body === null) throw new LlmError('http-error', '模型接口没有返回响应体');
+        for await (const line of iterSseLines(body, streamIdleTimeoutMs, () => sent.controller.abort())) {
+          if (!line.startsWith('data:')) continue;
+          const chunk = parseSseData(line.slice('data:'.length));
+          if (chunk === null) continue;
+          if (chunk.usage !== null) usage = chunk.usage;
+          if (chunk.reasoning !== '') {
+            reasoning += chunk.reasoning;
+            yield { type: 'reasoning', text: chunk.reasoning };
+          }
+          if (chunk.content !== '') {
+            text += chunk.content;
+            chunks.push(chunk.content);
+            yield { type: 'delta', text: chunk.content };
+          }
+        }
+      } finally {
+        sent.stopTimer();
+      }
+
+      if (opts.recordDir !== undefined) {
+        const entry: CassetteEntry = {
+          version: CASSETTE_VERSION,
+          digest: digest,
+          purpose: req.purpose,
+          model: modelFor(req, cfg.model),
+          recordedAt: clock().toISOString(),
+          request: {
+            system: req.system,
+            messages: req.messages.map(function (m) { return { role: m.role, content: m.content }; }),
+            temperature: req.temperature ?? null,
+            maxTokens: req.maxTokens ?? null,
+            json: req.json ?? false,
+          },
+          response: {
+            text: text,
+            reasoning: reasoning === '' ? undefined : reasoning,
+            usage: usage,
+            chunks: chunks,
+          },
+        };
+        writeCassette(opts.recordDir, entry);
+      }
+
+      yield {
+        type: 'done',
+        result: {
+          text: text,
+          reasoning: reasoning === '' ? undefined : reasoning,
+          usage: usage,
+          digest: digest,
+          replayed: false,
+          elapsedMs: Date.now() - started,
+        },
+      };
+    } finally {
+      semaphore.release();
+    }
   }
 
   return { mode: mode, complete: complete, stream: stream };
