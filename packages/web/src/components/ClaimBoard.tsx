@@ -9,20 +9,6 @@ import { Icon } from './Icon.tsx';
 import type { IconName } from './Icon.tsx';
 
 /**
- * 主张卡片左边缘那条色条按判定走：
- * 站得住是绿、说过头是黄、站不住是红、没答上来是灰；还没判的时候用中性蓝，
- * 一眼扫下来就能看出「这一栏里最扎眼的是哪几张卡」。
- */
-function accentOfVerdict(item: ClaimView): string {
-  if (item.verdict === null) return 'sky';
-  const kind = item.verdict.verdict.kind;
-  if (kind === 'solid') return 'mint';
-  if (kind === 'overstated') return 'amber';
-  if (kind === 'unanswerable') return 'slate';
-  return 'rose';
-}
-
-/**
  * 正在流动的模型输出。它刻意画得比结论轻：
  * 这是过程观感（还能被中断、也不会落库），不要让人误以为它已经是判定结果。
  */
@@ -249,7 +235,7 @@ function ClaimCard(props: {
   const answeredCount = item.probes.filter((pv) => pv.answer !== null && pv.answer.answered).length;
 
   return (
-    <article className={'card-in card accent-bar accent-' + accentOfVerdict(item) + ' flex flex-col gap-3 p-3.5'}>
+    <article className="card-in card flex flex-col gap-3 p-3.5">
       <header className="flex flex-col gap-2">
         <div className="flex flex-wrap items-center gap-2">
           <span className="rounded-md bg-ink-800 px-1.5 py-0.5 font-mono text-[11px] text-ink-300">{item.claim.id}</span>

@@ -66,7 +66,7 @@ import type { JdFileDraft } from './jds.ts';
 import { acceptAll, choosableClaimIds, skippedReason as skippedReasonOf, toggleAccepted } from './revisions.ts';
 import type { RevisedResume } from './revisions.ts';
 import { RevisionBar } from './components/RevisionBar.tsx';
-import { Chip, ErrorNotes } from './components/Bits.tsx';
+import { ErrorNotes } from './components/Bits.tsx';
 import type { RunErrorLike } from './components/Bits.tsx';
 import { ModeBanner, PrecheckGate } from './components/RunGuard.tsx';
 import { ClaimBoard } from './components/ClaimBoard.tsx';
@@ -124,16 +124,6 @@ const MODE_CHOICES: { value: LlmMode; label: string; hint: string }[] = [
     hint: '真调模型，并把这一场的提示词与回复存成新卡带：下次就能用回放模式原样重演。',
   },
 ];
-
-/** 顶部那枚 chip 说的是「这一场实际会怎么跑」，所以它看的是页面选的模式，不是服务端启动模式。 */
-function modeChip(mode: LlmMode | null, health: HealthInfo | null): { text: string; className: string } {
-  if (health === null || mode === null) return { text: '连接本地服务中…', className: 'opacity-70' };
-  if (mode === 'replay') {
-    return { text: '离线回放 · 不联网、不需要 API Key', className: 'border-mint-500/40 text-mint-400' };
-  }
-  if (mode === 'record') return { text: '联网录制 · 会把这一场存成卡带', className: 'border-amber-ink/40 text-amber-ink' };
-  return { text: '联网直连 · 用你自己的模型跑', className: 'border-ember-500/40 text-ember-300' };
-}
 
 function numberText(value: number): string {
   return value.toLocaleString('zh-CN');
@@ -1154,7 +1144,6 @@ export function App() {
     [sandbox.claims],
   );
 
-  const mode = modeChip(health === null ? null : runMode, health);
   // 横幅上的下一步动作，只给现在这一步真能做的那几个：
   // 一场都没跑过时不给「重试」，服务端没配 Key 时不给「切到联网直连」。
   const errorActions: { label: string; onClick: () => void; primary?: boolean; dataShot?: string }[] = [];
@@ -1184,41 +1173,45 @@ export function App() {
   if (hasReport) navBadges.report = '可导出';
   const telemetry = sandbox.telemetry;
 
+  const hasLiveStats = telemetry !== null || sandbox.eventCount > 0;
+
   return (
     <div className="flex h-full flex-col bg-[var(--cx-bg)]">
-      <header className="cx-topbar sticky top-0 z-30 flex min-h-[54px] shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 px-5 py-2">
-        <div className="flex min-w-0 items-center gap-2.5">
+      <header className="cx-topbar sticky top-0 z-30 flex min-h-[48px] shrink-0 flex-wrap items-center gap-x-3 gap-y-1 px-5 py-1.5">
+        <div className="flex min-w-0 items-center gap-2">
           <span
             aria-hidden="true"
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] bg-ember-500 font-mono text-[12px] font-bold text-white shadow-sm"
+            className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[7px] bg-ember-500 font-mono text-[10.5px] font-bold text-white"
           >
             CX
           </span>
-          <h1 className="flex items-baseline gap-2 truncate text-[14.5px] font-semibold tracking-tight text-ink-100">
-            <span>CrossExam 质询室</span>
-            <span className="hidden text-[12px] font-normal text-ink-500 2xl:inline">
-              多 Agent 对抗式面试沙盘
-            </span>
-          </h1>
+          <span className="truncate text-[13.5px] font-semibold tracking-tight text-ink-100">
+            CrossExam 质询室
+          </span>
         </div>
-        <div className="ml-auto flex flex-wrap items-center gap-1.5">
-          {telemetry === null ? null : (
-            <Chip className="font-mono text-[11px]" title="模型调用次数与 token（回放模式下全部来自本地卡带）">
-              调用 {telemetry.calls} · 回放 {telemetry.replayedCalls} · token{' '}
-              {numberText(telemetry.inputTokens + telemetry.outputTokens)}
-            </Chip>
-          )}
-          <Chip className="font-mono text-[11px]" title="已呈现的事件条数">
-            事件 {sandbox.eventCount}
-          </Chip>
-          <Chip className="font-mono text-[11px]" title="实际提出的追问条数">
-            追问 {totalProbes(sandbox)}
-          </Chip>
-          <Chip className={mode.className + ' hidden lg:inline-flex'} title={health === null ? '' : health.cassetteDir}>
-            {mode.text}
-          </Chip>
+
+        <div className="ml-auto flex flex-wrap items-center gap-1">
+          {hasLiveStats ? (
+            <span
+              className="mr-2 hidden font-mono text-[11px] text-ink-500 md:inline"
+              title="本场运行遥测（回放模式下全部来自本地卡带）"
+            >
+              {telemetry === null
+                ? '事件 ' + String(sandbox.eventCount) + ' · 追问 ' + String(totalProbes(sandbox))
+                : '调用 ' +
+                  String(telemetry.calls) +
+                  ' · 回放 ' +
+                  String(telemetry.replayedCalls) +
+                  ' · 追问 ' +
+                  String(totalProbes(sandbox)) +
+                  ' · 事件 ' +
+                  String(sandbox.eventCount) +
+                  ' · token ' +
+                  numberText(telemetry.inputTokens + telemetry.outputTokens)}
+            </span>
+          ) : null}
           {reportHref === null ? null : (
-            <span className="pill-group" role="group" aria-label="导出报告与台账">
+            <span className="pill-group mr-1" role="group" aria-label="导出报告与台账">
               <a href={reportHref} download data-shot="report-md" title="下载 Markdown 报告">
                 .md
               </a>
@@ -1258,7 +1251,7 @@ export function App() {
           )}
           <button
             type="button"
-            className="chip cursor-pointer transition-colors hover:border-ember-500/60 hover:text-ink-100"
+            className="topbar-btn"
             onClick={() => setHelpOpen(true)}
             title="四步上手、三种模式区别、隐私口径"
             data-shot="help-open"
@@ -1267,7 +1260,7 @@ export function App() {
           </button>
           <button
             type="button"
-            className="chip cursor-pointer transition-colors hover:border-ember-500/60 hover:text-ink-100"
+            className="topbar-btn"
             onClick={handleOpenGrowth}
             title="这一场所在的版本链：每条主张改了几回、现在什么结论"
             data-shot="growth-open"
@@ -1276,7 +1269,7 @@ export function App() {
           </button>
           <button
             type="button"
-            className="chip cursor-pointer transition-colors hover:border-ember-500/60 hover:text-ink-100"
+            className="topbar-btn"
             onClick={handleToggleTheme}
             title="切换深色 / 浅色配色，选择会记住"
             data-shot="theme"
@@ -1286,25 +1279,21 @@ export function App() {
         </div>
       </header>
 
-      {/*
-        模式横幅常驻在头部下面：这一场怎么跑、里面有没有合成数据，两件事都不能藏在弹层里。
-        评审实测最伤的一点就是「只有内置演示简历有卡带」这句前提没人说，人一贴自己的简历就撞墙。
-      */}
-      <ModeBanner
-        mode={health === null ? null : runMode}
-        synthesized={synthesized}
-        cassetteDir={health === null ? '' : health.cassetteDir}
-        {...(health?.live === undefined ? {} : { live: health.live })}
-      />
-
-      {/*
-        从 P15 起界面分页：左侧栏只管「去哪一页」，每页只放这一页该有的东西。
-        以前六件事挤在同一屏，跑完一场要往下滚很久才够得到报告。
-      */}
       <div className="flex min-h-0 flex-1 flex-col xl:flex-row">
         <SideNav page={page} onPick={handlePickPage} badges={navBadges} />
 
-        <main className="min-h-0 flex-1 overflow-auto px-4 py-4 sm:px-5">
+        <main
+          className={
+            'min-h-0 flex-1 overflow-auto bg-[var(--cx-bg)] ' +
+            (page === 'interview' ? 'px-4 py-3 sm:px-5' : 'px-6 py-6 xl:px-8 xl:py-7')
+          }
+        >
+          <ModeBanner
+            mode={health === null ? null : runMode}
+            synthesized={synthesized}
+            cassetteDir={health === null ? '' : health.cassetteDir}
+            {...(health?.live === undefined ? {} : { live: health.live })}
+          />
           {runGate === null ? null : (
             <div className="mb-3">
               <PrecheckGate
@@ -1330,7 +1319,7 @@ export function App() {
             </div>
           )}
           {page === 'home' ? (
-            <div className="mx-auto w-full max-w-4xl xl:max-w-5xl">
+            <div className="w-full max-w-[1280px]">
               <HomePage
                 health={health}
                 overview={overview}
@@ -1345,7 +1334,7 @@ export function App() {
           ) : null}
 
           {page === 'intake' ? (
-            <div className="mx-auto w-full max-w-4xl xl:max-w-5xl">
+            <div className="w-full max-w-[1280px]">
               <IntakePanel
             templatePicker={
               <TemplatePicker
@@ -1526,7 +1515,7 @@ export function App() {
           ) : null}
 
           {page === 'report' ? (
-            <div className="mx-auto w-full max-w-4xl xl:max-w-5xl">
+            <div className="w-full max-w-[1280px]">
               <ReportPage
                 sessionId={sandbox.sessionId}
                 jobTitle={material.title}
@@ -1546,7 +1535,7 @@ export function App() {
           ) : null}
 
           {page === 'history' ? (
-            <div className="mx-auto w-full max-w-4xl xl:max-w-5xl">
+            <div className="w-full max-w-[1280px]">
               <HistoryPanel
                 sessions={sessions}
                 overview={overview}
@@ -1558,7 +1547,7 @@ export function App() {
           ) : null}
 
           {page === 'settings' ? (
-            <div className="mx-auto w-full max-w-3xl xl:max-w-4xl">
+            <div className="w-full max-w-[960px]">
               <SettingsPage
                 theme={theme}
                 onToggleTheme={handleToggleTheme}

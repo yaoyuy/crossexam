@@ -208,7 +208,7 @@ export function InterviewerStudio(props: {
         </p>
 
         <div className="mt-4 grid gap-4 md:grid-cols-2">
-          <div className="card card-pad accent-bar accent-sky flex flex-col gap-2.5">
+          <div className="card card-pad flex flex-col gap-2.5">
             <div className="steps">
               <span className="step step-on">
                 <span className="step-num">1</span>
@@ -281,7 +281,7 @@ export function InterviewerStudio(props: {
             )}
           </div>
 
-          <div className="card card-pad accent-bar accent-violet flex flex-col gap-2.5">
+          <div className="card card-pad flex flex-col gap-2.5">
             <div className="steps">
               <span className="step step-on">
                 <span className="step-num">2</span>

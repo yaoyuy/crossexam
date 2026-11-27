@@ -1,16 +1,16 @@
 @import 'tailwindcss';
 
 /* =====================================================================
- * CrossExam 质询室 · 苹果式现代暖白一体化设计系统（macOS 精致桌面应用质感）
- * 默认（暖白浅色）：#F7F6F3 暖米白基底 + #FFFFFF 纯白柔卡 + #E86F2C 暖珊瑚橙强调
+ * CrossExam 质询室 · 纯正 Apple macOS 桌面应用设计系统
+ * 浅色默认：#F5F4F0 浅暖灰侧栏/顶栏 + #FFFFFF 纯白全宽主画布 + #E0642B 暖橙主强调
  * 深色切换保留：macOS 温润深空灰，完整兼容 data-theme='dark'
  * ===================================================================== */
 @theme {
-  --color-ink-950: #f7f6f3;
+  --color-ink-950: #ffffff;
   --color-ink-900: #ffffff;
-  --color-ink-850: #f2f0ec;
-  --color-ink-800: #e8e5df;
-  --color-ink-700: #d8d4cc;
+  --color-ink-850: #f5f4f0;
+  --color-ink-800: #eae8e3;
+  --color-ink-700: #dcd9d0;
   --color-ink-600: #c2bdb4;
   --color-ink-500: #86868b;
   --color-ink-400: #6e6e73;
@@ -18,14 +18,14 @@
   --color-ink-200: #3a3a3c;
   --color-ink-100: #1d1d1f;
 
-  --color-ember-500: #e86f2c;
-  --color-ember-400: #d45d1c;
-  --color-ember-300: #b84a0f;
+  --color-ember-500: #e0642b;
+  --color-ember-400: #cc5620;
+  --color-ember-300: #b24818;
 
-  --color-mint-500: #248a3d;
-  --color-mint-400: #1e7a34;
-  --color-amber-ink: #b25000;
-  --color-rose-ink: #d70015;
+  --color-mint-500: #2d7a47;
+  --color-mint-400: #24663a;
+  --color-amber-ink: #a06b14;
+  --color-rose-ink: #c9342b;
 
   --color-sky-500: #0066cc;
   --color-sky-400: #0055b3;
@@ -38,41 +38,44 @@
   --font-mono: 'SF Mono', 'Cascadia Mono', 'JetBrains Mono', Consolas, ui-monospace, monospace;
 }
 
-/* 默认暖白浅色语义变量 */
+/* 默认纯正 Apple 浅色语义变量 */
 :root,
 :root[data-theme='light'] {
-  --cx-bg: #f7f6f3;
+  --cx-bg: #ffffff;
   --cx-surface: #ffffff;
-  --cx-surface-2: #f2f0ec;
+  --cx-surface-2: #f4f3ef;
   --cx-surface-subtle: #faf9f6;
-  --cx-sidebar: rgba(247, 246, 243, 0.72);
-  --cx-glass: rgba(247, 246, 243, 0.78);
-  --cx-sheet-bg: rgba(255, 255, 255, 0.92);
-  --cx-backdrop: rgba(29, 29, 31, 0.28);
-  --cx-hair: rgba(29, 29, 31, 0.075);
-  --cx-hair-strong: rgba(29, 29, 31, 0.13);
-  --cx-radius: 18px;
-  --cx-radius-sm: 12px;
+  --cx-sidebar: #f5f4f0;
+  --cx-sidebar-border: #eae8e2;
+  --cx-topbar: #f5f4f0;
+  --cx-nav-active: #e8e6e0;
+  --cx-glass: #f5f4f0;
+  --cx-sheet-bg: rgba(255, 255, 255, 0.96);
+  --cx-backdrop: rgba(29, 29, 31, 0.26);
+  --cx-hair: #eae8e3;
+  --cx-hair-strong: #dedbd3;
+  --cx-radius: 16px;
+  --cx-radius-sm: 10px;
   --cx-radius-pill: 999px;
-  --cx-shadow: 0 2px 12px rgba(29, 29, 31, 0.04), 0 1px 2px rgba(29, 29, 31, 0.03);
-  --cx-shadow-lift: 0 10px 28px rgba(29, 29, 31, 0.08), 0 2px 6px rgba(29, 29, 31, 0.04);
-  --cx-shadow-sheet: 0 24px 64px rgba(29, 29, 31, 0.16), 0 4px 16px rgba(29, 29, 31, 0.06);
+  --cx-shadow: 0 1px 2px rgba(0, 0, 0, 0.025);
+  --cx-shadow-lift: 0 4px 14px rgba(0, 0, 0, 0.05);
+  --cx-shadow-sheet: 0 20px 56px rgba(29, 29, 31, 0.14), 0 4px 14px rgba(29, 29, 31, 0.05);
   --cx-primary-fg: #ffffff;
 
-  --cx-ok-fg: #248a3d;
-  --cx-ok-bg: #eaf7ee;
-  --cx-warn-fg: #b25000;
-  --cx-warn-bg: #fff4e5;
-  --cx-err-fg: #d70015;
-  --cx-err-bg: #ffeceb;
+  --cx-ok-fg: #2d7a47;
+  --cx-ok-bg: #eaf5ec;
+  --cx-warn-fg: #a06b14;
+  --cx-warn-bg: #fdf4dc;
+  --cx-err-fg: #c9342b;
+  --cx-err-bg: #fceceb;
   --cx-info-fg: #0066cc;
-  --cx-info-bg: #ebf5ff;
-  --cx-ember-bg: #fff1e8;
+  --cx-info-bg: #ebf4ff;
+  --cx-ember-bg: #fdf1eb;
 }
 
 /* 深色主题：完整保留，温润 macOS 深空灰质感 */
 :root[data-theme='dark'] {
-  --color-ink-950: #111113;
+  --color-ink-950: #141416;
   --color-ink-900: #1c1c1e;
   --color-ink-850: #252528;
   --color-ink-800: #2e2e32;
@@ -84,8 +87,8 @@
   --color-ink-200: #e5e5ea;
   --color-ink-100: #f5f5f7;
 
-  --color-ember-500: #f27a34;
-  --color-ember-400: #ff9552;
+  --color-ember-500: #e8723a;
+  --color-ember-400: #f28a56;
   --color-ember-300: #ffb885;
 
   --color-mint-500: #30d158;
@@ -100,18 +103,21 @@
   --color-teal-500: #40c8e0;
   --color-teal-400: #64d2ff;
 
-  --cx-bg: #111113;
+  --cx-bg: #141416;
   --cx-surface: #1c1c1e;
-  --cx-surface-2: #252528;
-  --cx-surface-subtle: #18181a;
-  --cx-sidebar: rgba(24, 24, 26, 0.78);
-  --cx-glass: rgba(24, 24, 26, 0.78);
-  --cx-sheet-bg: rgba(28, 28, 30, 0.92);
+  --cx-surface-2: #262629;
+  --cx-surface-subtle: #19191b;
+  --cx-sidebar: #18181a;
+  --cx-sidebar-border: rgba(255, 255, 255, 0.08);
+  --cx-topbar: #18181a;
+  --cx-nav-active: rgba(255, 255, 255, 0.09);
+  --cx-glass: #18181a;
+  --cx-sheet-bg: rgba(28, 28, 30, 0.94);
   --cx-backdrop: rgba(0, 0, 0, 0.56);
   --cx-hair: rgba(255, 255, 255, 0.08);
   --cx-hair-strong: rgba(255, 255, 255, 0.14);
-  --cx-shadow: 0 2px 12px rgba(0, 0, 0, 0.28), 0 1px 2px rgba(0, 0, 0, 0.2);
-  --cx-shadow-lift: 0 12px 32px rgba(0, 0, 0, 0.42);
+  --cx-shadow: 0 1px 2px rgba(0, 0, 0, 0.24);
+  --cx-shadow-lift: 0 8px 24px rgba(0, 0, 0, 0.36);
   --cx-shadow-sheet: 0 24px 64px rgba(0, 0, 0, 0.58);
   --cx-primary-fg: #ffffff;
 
@@ -123,7 +129,7 @@
   --cx-err-bg: rgba(255, 69, 58, 0.16);
   --cx-info-fg: #5ac8fa;
   --cx-info-bg: rgba(10, 132, 255, 0.16);
-  --cx-ember-bg: rgba(242, 122, 52, 0.16);
+  --cx-ember-bg: rgba(232, 114, 58, 0.16);
 }
 
 html,
@@ -161,12 +167,34 @@ body {
   background: var(--color-ink-600);
 }
 
-/* ---------- 苹果式毛玻璃顶栏与轻浮层 ---------- */
+/* ---------- macOS 极简顶栏与轻浮层 ---------- */
 .cx-topbar {
-  background: var(--cx-glass);
-  backdrop-filter: blur(18px) saturate(160%);
-  -webkit-backdrop-filter: blur(18px) saturate(160%);
-  border-bottom: 1px solid var(--cx-hair);
+  background: var(--cx-topbar);
+  border-bottom: 1px solid var(--cx-sidebar-border);
+}
+
+.topbar-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 8px;
+  border: 0;
+  background: transparent;
+  color: var(--color-ink-300);
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+.topbar-btn:hover {
+  background: var(--cx-nav-active);
+  color: var(--color-ink-100);
+}
+.topbar-btn:focus-visible {
+  outline: 2px solid var(--color-ember-500);
+  outline-offset: 1px;
 }
 
 .cx-sheet-backdrop {
@@ -399,14 +427,14 @@ mark.anchor-revised {
   background: var(--color-ember-500);
   border-color: transparent;
   color: var(--cx-primary-fg);
-  font-weight: 600;
-  box-shadow: 0 2px 8px color-mix(in oklab, var(--color-ember-500) 28%, transparent);
+  font-weight: 550;
+  box-shadow: none;
 }
 .btn-primary:hover:not(:disabled) {
   background: var(--color-ember-400);
   border-color: transparent;
   color: var(--cx-primary-fg);
-  box-shadow: 0 4px 14px color-mix(in oklab, var(--color-ember-500) 34%, transparent);
+  box-shadow: none;
 }
 .btn-quiet {
   background: transparent;
@@ -547,16 +575,6 @@ mark.anchor-revised {
 .accent-rose  { --cx-accent: var(--color-rose-ink); }
 .accent-slate { --cx-accent: var(--color-ink-500); }
 
-.card-hero {
-  background: linear-gradient(
-    135deg,
-    color-mix(in oklab, var(--color-ember-500) 5%, var(--cx-surface)) 0%,
-    var(--cx-surface) 56%
-  );
-  border-color: var(--cx-hair);
-  box-shadow: var(--cx-shadow-lift);
-}
-
 /* 首页入口磁贴 */
 .tile {
   display: flex;
@@ -615,47 +633,67 @@ mark.anchor-revised {
   flex-wrap: wrap;
 }
 
+/* ---------- 首页工作区极简列表行 ---------- */
+.bento-list-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 11px 12px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.14s ease;
+}
+.bento-list-row:hover {
+  background: var(--cx-surface-subtle);
+}
+.bento-list-row:focus-visible {
+  outline: 2px solid var(--color-ember-500);
+  outline-offset: -2px;
+}
+
 /* ---------- 左侧导航（macOS 极简轻柔侧栏） ---------- */
 .nav-item {
   display: flex;
   align-items: center;
   gap: 9px;
   width: 100%;
-  padding: 8px 12px;
-  border-radius: 12px;
-  border: 1px solid transparent;
+  padding: 7px 10px;
+  border-radius: 9px;
+  border: 0;
+  background: transparent;
   color: var(--color-ink-300);
   font-size: 13px;
   font-weight: 500;
   cursor: pointer;
-  transition: background 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+  transition: background 0.14s ease, color 0.14s ease;
   position: relative;
 }
 .nav-item:hover {
-  background: color-mix(in oklab, var(--cx-surface) 75%, transparent);
+  background: color-mix(in oklab, var(--cx-nav-active) 60%, transparent);
   color: var(--color-ink-100);
 }
 .nav-item-on {
-  background: var(--cx-surface);
-  border-color: var(--cx-hair);
+  background: var(--cx-nav-active);
   color: var(--color-ink-100);
   font-weight: 600;
-  box-shadow: var(--cx-shadow);
 }
 .nav-ico {
   flex: none;
-  color: var(--cx-accent, var(--color-ink-400));
-  opacity: 0.82;
+  color: var(--color-ink-400);
 }
 .nav-item:hover .nav-ico,
 .nav-item-on .nav-ico {
-  opacity: 1;
+  color: var(--color-ink-100);
 }
 .nav-group {
-  padding: 10px 12px 6px;
+  padding: 8px 10px 6px;
   font-size: 11px;
   font-weight: 600;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.03em;
   color: var(--color-ink-500);
 }
 
@@ -780,16 +818,16 @@ mark.anchor-revised {
   color: var(--color-ink-500);
 }
 
-/* ---------- 磁贴图标 ---------- */
+/* ---------- 磁贴图标（克制单色） ---------- */
 .tile-ico {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 38px;
-  height: 38px;
-  border-radius: 12px;
-  background: color-mix(in oklab, var(--cx-accent, var(--color-ember-500)) 12%, transparent);
-  color: var(--cx-accent, var(--color-ember-400));
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: var(--cx-surface-2);
+  color: var(--color-ink-300);
 }
 
 /* ---------- 步骤条 ---------- */

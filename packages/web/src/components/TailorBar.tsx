@@ -41,7 +41,7 @@ export function TailorBar(props: {
         </span>
       }
       dataShot="tailor"
-      className="shrink-0 accent-bar accent-mint"
+      className="shrink-0"
       subtitle={view.headline}
       actions={
         <button

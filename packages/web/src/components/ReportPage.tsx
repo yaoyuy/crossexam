@@ -156,9 +156,9 @@ export function ReportPage(props: {
           {cards.map((card) => (
             <article
               key={card.shot}
-              className={'card accent-bar accent-' + card.accent + ' flex flex-col gap-2 p-4 ' + card.span}
+              className={'card flex flex-col gap-2 p-4 ' + card.span}
             >
-              <span className={'tile-ico accent-' + card.accent}>
+              <span className="tile-ico">
                 <Icon name={card.icon} size={18} />
               </span>
               <h3 className="text-[13px] font-semibold leading-snug text-ink-100">{card.title}</h3>

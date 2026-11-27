@@ -3,7 +3,7 @@ import type { PageId } from '../pages.ts';
 import { Icon } from './Icon.tsx';
 
 /**
- * 左侧栏：极简 Linear 风格侧边导航，六个页面各占一格。
+ * 左侧栏：纯正 Apple macOS 浅暖灰侧边导航，统一单色线性图标。
  */
 export function SideNav(props: {
   page: PageId;
@@ -14,7 +14,7 @@ export function SideNav(props: {
   const badges = props.badges ?? {};
   return (
     <nav
-      className="flex shrink-0 gap-1 overflow-x-auto border-b border-[var(--cx-hair)] bg-[var(--cx-sidebar)] px-3 py-2 xl:w-[206px] xl:flex-col xl:gap-1 xl:overflow-visible xl:border-b-0 xl:border-r xl:px-3 xl:py-4"
+      className="flex shrink-0 gap-1 overflow-x-auto border-b border-[var(--cx-sidebar-border)] bg-[var(--cx-sidebar)] px-3 py-2 xl:w-[208px] xl:flex-col xl:gap-0.5 xl:overflow-visible xl:border-b-0 xl:border-r xl:px-3 xl:py-4"
       data-shot="nav"
       aria-label="页面导航"
     >
@@ -32,15 +32,15 @@ export function SideNav(props: {
             className={'nav-item ' + (active ? 'nav-item-on ' : '') + 'shrink-0 xl:shrink'}
             onClick={() => props.onPick(item.id)}
           >
-            <Icon name={item.icon} size={15} className={'nav-ico accent-' + item.accent} />
+            <Icon name={item.icon} size={15} className="nav-ico" />
             <span className="whitespace-nowrap">{item.label}</span>
             {badge === undefined ? null : (
               <span
                 className={
-                  'ml-auto hidden rounded-full px-2 py-0.5 font-mono text-[10px] leading-none xl:inline-block ' +
+                  'ml-auto hidden rounded-full px-1.5 py-0.5 font-mono text-[10px] leading-none xl:inline-block ' +
                   (active
-                    ? 'bg-ember-500/12 text-ember-400'
-                    : 'bg-[var(--cx-surface-2)] text-ink-400')
+                    ? 'bg-black/[0.06] text-ink-200'
+                    : 'bg-black/[0.04] text-ink-400')
                 }
               >
                 {badge}
@@ -49,7 +49,7 @@ export function SideNav(props: {
           </button>
         );
       })}
-      <div className="mt-auto hidden border-t border-[var(--cx-hair)] px-2.5 pt-3 xl:block">
+      <div className="mt-auto hidden border-t border-[var(--cx-sidebar-border)] px-2.5 pt-3 xl:block">
         <p className="text-[11px] leading-relaxed text-ink-500">本地优先 · 数据留在你的设备</p>
       </div>
     </nav>

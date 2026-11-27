@@ -69,7 +69,7 @@ export function CounterBoard(props: {
             <article
               key={item.id}
               data-shot={'counter-' + item.id}
-              className={'accent-bar accent-' + style.accent + ' flex flex-col gap-2 rounded-[8px] border border-[var(--cx-hair)] bg-[var(--cx-surface-subtle)] p-3'}
+              className="flex flex-col gap-2 rounded-xl border border-[var(--cx-hair)] bg-[var(--cx-surface-subtle)] p-3"
             >
               <div className='flex flex-wrap items-center gap-2'>
                 <span className='flex items-center gap-1.5'>

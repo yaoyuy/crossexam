@@ -125,11 +125,7 @@ export function RequirementBoard(props: {
                   <article
                     key={item.id}
                     data-shot={'req-' + item.id}
-                    className={
-                      'accent-bar accent-' +
-                      group.accent +
-                      ' flex flex-col gap-1.5 rounded-[8px] border border-[var(--cx-hair)] bg-[var(--cx-surface-subtle)] p-3'
-                    }
+                    className="flex flex-col gap-1.5 rounded-xl border border-[var(--cx-hair)] bg-[var(--cx-surface-subtle)] p-3"
                   >
                     <div className='flex flex-wrap items-center gap-2'>
                       <Badge tone={MATCH_TONE[group.status]}>

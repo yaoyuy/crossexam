@@ -4,7 +4,9 @@ import { Icon } from './Icon.tsx';
 import type { LlmMode } from '../api.ts';
 
 /**
- * 顶部单行模式状态条：轻巧精致，永远说清两件事——这一场怎么跑、里面有没有合成数据。
+ * 按需显示的极简模式/兜底提示条：
+ * 正常离线回放未触发合成兜底时完全隐藏，避免顶栏下方多出一条常驻噪音横幅；
+ * 仅在真正触发合成兜底（synthesized > 0）或联网未就绪告警时，在工作区内优雅呈现一行。
  */
 export function ModeBanner(props: {
   /** 还没连上服务端时是 null */
@@ -17,80 +19,37 @@ export function ModeBanner(props: {
   live?: { ready: boolean; missing: string[] };
 }) {
   const mode = props.mode;
-  const offline = mode === 'replay';
-  const headline =
-    mode === null
-      ? '连接服务中'
-      : offline
-        ? '离线回放'
-        : mode === 'record'
-          ? '联网录制'
-          : '联网直连';
-  const detail =
-    mode === null
-      ? '正在读取服务端的运行模式与卡带目录…'
-      : offline
-        ? '不联网、免 API Key，重放内置演示卡带；自建简历走离线兜底合成（非真实模型判断）。'
-        : mode === 'record'
-          ? '真调模型并存成新卡带，下次可离线原样重演。'
-          : props.live !== undefined && !props.live.ready
-            ? '服务端未配置 ' + props.live.missing.join('、') + '，需配置后方可直连模型。'
-            : '真调模型运行，调用次数与 token 实时计入顶栏。';
-  const dotTone =
-    mode === null
-      ? 'bg-ink-500'
-      : offline
-        ? 'bg-mint-500'
-        : props.live !== undefined && !props.live.ready
-          ? 'bg-amber-ink'
-          : 'bg-ember-500';
-  const textTone =
-    mode === null
-      ? 'text-ink-400'
-      : offline
-        ? 'text-mint-400'
-        : props.live !== undefined && !props.live.ready
-          ? 'text-amber-ink'
-          : 'text-ember-400';
+  const hasSynth = props.synthesized !== null && props.synthesized > 0;
+  const liveNotReady = mode === 'live' && props.live !== undefined && !props.live.ready;
+  if (!hasSynth && !liveNotReady) return null;
 
-  const synthText =
-    props.synthesized === null
-      ? '合成数据：未标注'
-      : props.synthesized > 0
-        ? '本场含 ' + String(props.synthesized) + ' 条合成兜底数据'
-        : '无合成兜底数据';
-  const synthTone =
-    props.synthesized === null
-      ? 'text-ink-400'
-      : props.synthesized > 0
-        ? 'border-amber-ink/35 bg-amber-ink/10 text-amber-ink'
-        : 'border-mint-500/30 bg-mint-500/8 text-mint-400';
-  const synthTitle =
-    props.synthesized === null
-      ? '这一版服务端还没有回报合成条数：界面不替它保证「全是模型真实产出」'
-      : props.synthesized > 0
-        ? '这些条目不是模型真实产出，是本地规则顶上的兜底数据：报告与台账里逐条可查'
-        : '服务端回报这一场没有用到合成兜底数据';
+  const headline = hasSynth ? '离线兜底提示' : '联网未配置';
+  const detail = hasSynth
+    ? '当前材料未命中本地录制卡带，部分条目由本地规则确定性合成（非真实模型判断），报告与台账中逐条可查。'
+    : '服务端未配置 ' + (props.live?.missing.join('、') ?? '') + '，需配置后方可直连模型。';
+  const synthText = '本场含 ' + String(props.synthesized ?? 0) + ' 条合成兜底数据';
 
   return (
     <div
-      className="flex min-h-[34px] shrink-0 items-center gap-3 border-b border-[var(--cx-hair)] bg-[var(--cx-surface-subtle)] px-5 py-1 text-[11.5px]"
+      className="mb-4 flex items-center gap-2.5 rounded-xl border border-amber-ink/20 bg-[var(--cx-warn-bg)] px-3.5 py-2 text-[12px] text-[var(--cx-warn-fg)]"
       data-shot="mode-banner"
       title={props.cassetteDir ?? ''}
     >
-      <span className={'inline-flex shrink-0 items-center gap-1.5 font-medium ' + textTone}>
-        <span aria-hidden="true" className={'h-1.5 w-1.5 rounded-full ' + dotTone} />
-        {headline}
-      </span>
-      <span aria-hidden="true" className="h-3 w-px shrink-0 bg-[var(--cx-hair-strong)]" />
-      <span className="min-w-0 flex-1 truncate text-ink-400" title={detail}>
+      <Icon name="alert" size={14} className="shrink-0" />
+      <span className="shrink-0 font-medium">{headline}</span>
+      <span aria-hidden="true" className="h-3 w-px shrink-0 bg-amber-ink/25" />
+      <span className="min-w-0 flex-1 truncate text-ink-300" title={detail}>
         {detail}
       </span>
-      {mode === null ? null : (
-        <span className={'chip shrink-0 py-0 text-[11px] ' + synthTone} data-shot="synth-note" title={synthTitle}>
+      {hasSynth ? (
+        <span
+          className="shrink-0 rounded-full bg-white/70 px-2.5 py-0.5 text-[11px] font-medium text-[var(--cx-warn-fg)]"
+          data-shot="synth-note"
+          title="这些条目不是模型真实产出，是本地规则顶上的兜底数据：报告与台账里逐条可查"
+        >
           {synthText}
         </span>
-      )}
+      ) : null}
     </div>
   );
 }
