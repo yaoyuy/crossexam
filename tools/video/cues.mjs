@@ -2,12 +2,14 @@
 // 用法（cwd 必须是 .tmp/video）：node ../../tools/video/cues.mjs [b1 b2 ...]
 import { readdirSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
+import { join } from 'node:path';
 import { BEATS } from './lines.mjs';
 import { splitSentences, cuesForChunk, buildAss } from './subtitles.mjs';
+import { FFMPEG, VIDEO_TMP } from './lib.mjs';
 
-const FF = 'D:/CZB/.tmp/vtools/node_modules/@ffmpeg-installer/win32-x64/ffmpeg.exe';
-const ROOT = 'D:/CZB/.tmp/video';
-const OUT = ROOT + '/captions';
+const FF = FFMPEG;
+const ROOT = VIDEO_TMP;
+const OUT = join(ROOT, 'captions');
 mkdirSync(OUT, { recursive: true });
 
 /** 时长靠解码成 24 kHz 单声道 PCM 的字节数算——比正则抓 Duration 可靠（片长 <2 s 时 ffmpeg 不打印 Duration） */

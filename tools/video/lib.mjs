@@ -1,5 +1,17 @@
-// 等待式页面操作：绝不用固定 sleep 去点还没出现的东西。
+// 等待式页面操作 + 视频管线公共路径常量（全部基于仓库根目录动态推导，无绝对路径硬编码）。
+import { join, resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { evaluate, sleep } from './cdp.mjs';
+
+export const REPO_ROOT = resolve(fileURLToPath(new URL('../..', import.meta.url)));
+export const VIDEO_TMP = join(REPO_ROOT, '.tmp', 'video');
+export const OUT_DIR = join(REPO_ROOT, 'docs', 'video');
+export const FFMPEG = process.env['FFMPEG_PATH']
+  || join(REPO_ROOT, '.tmp', 'vtools', 'node_modules', '@ffmpeg-installer', 'win32-x64', 'ffmpeg.exe');
+
+export function toFileUrl(absPath) {
+  return pathToFileURL(absPath).href;
+}
 
 export async function waitFor(page, expr, { timeout = 20000, label = expr } = {}) {
   const t0 = Date.now();

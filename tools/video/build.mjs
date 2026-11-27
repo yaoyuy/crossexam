@@ -1,13 +1,15 @@
 // 帧序列 + 旁白 → 每段 mp4 → 合成总片
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
+import { join } from 'node:path';
 import { BEATS } from './lines.mjs';
+import { FFMPEG, VIDEO_TMP } from './lib.mjs';
 
-const FF = 'D:/CZB/.tmp/vtools/node_modules/@ffmpeg-installer/win32-x64/ffmpeg.exe';
-const ROOT = 'D:/CZB/.tmp/video';
-const OUT = ROOT + '/segments';
+const FF = FFMPEG;
+const ROOT = VIDEO_TMP;
+const OUT = join(ROOT, 'segments');
 mkdirSync(OUT, { recursive: true });
-mkdirSync(ROOT + '/captions', { recursive: true });
+mkdirSync(join(ROOT, 'captions'), { recursive: true });
 // 过滤器里的反斜杠会被当转义吃掉，字体路径一律用正斜杠
 const FONT = 'C\\:/Windows/Fonts/msyh.ttc';
 

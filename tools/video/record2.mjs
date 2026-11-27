@@ -1,7 +1,10 @@
 // 录静态证据页：文件页面，慢慢滚，让每一行都停够时间
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { launch, setup, goto, evaluate, sleep } from './cdp.mjs';
 import { startCapture } from './cap.mjs';
+import { VIDEO_TMP } from './lib.mjs';
 
 // 不能从 record.mjs import：那个文件顶层就会开浏览器跑 beats
 const smoothScroll = (page, y, ms = 900) => evaluate(page, `(async () => {
@@ -19,8 +22,8 @@ const smoothScroll = (page, y, ms = 900) => evaluate(page, `(async () => {
   });
 })()`);
 
-const OUT = 'D:/CZB/.tmp/video/frames';
-const PAGES = 'file:///D:/CZB/.tmp/video/pages/';
+const OUT = join(VIDEO_TMP, 'frames');
+const PAGES_DIR = join(VIDEO_TMP, 'pages');
 
 const drift = async (page, step = 340, holds = 6, holdMs = 3600) => {
   const total = await evaluate(page, 'document.documentElement.scrollHeight - window.innerHeight');
@@ -43,11 +46,11 @@ const plans = {
 };
 
 const which = process.argv.slice(2);
-const page = await launch({ port: 9345, profile: 'D:/CZB/.tmp/video/prof-static-' + Date.now() });
+const page = await launch({ port: 9345, profile: join(VIDEO_TMP, 'prof-static-' + Date.now()) });
 try {
   await setup(page);
   for (const id of which) {
-    await goto(page, PAGES + id + '.html', 900);
+    await goto(page, pathToFileURL(join(PAGES_DIR, id + '.html')).href, 900);
     const dir = OUT + '/' + id;
     rmSync(dir, { recursive: true, force: true });
     mkdirSync(dir, { recursive: true });

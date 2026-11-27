@@ -1,10 +1,12 @@
 // 分段合成：一句一段，逐段写 mp3，再用 ffmpeg 拼起来（一次性喂长文本会被 Edge 掐断）
 import { mkdirSync, readdirSync, statSync, writeFileSync, existsSync, rmSync, copyFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { MsEdgeTTS, OUTPUT_FORMAT } from 'msedge-tts';
-import { BEATS } from '../video/lines.mjs';
+import { BEATS } from './lines.mjs';
+import { VIDEO_TMP } from './lib.mjs';
 
-const ROOT = 'D:/CZB/.tmp/video/audio';
-const RAW = ROOT + '/raw';
+const ROOT = join(VIDEO_TMP, 'audio');
+const RAW = join(ROOT, 'raw');
 mkdirSync(RAW, { recursive: true });
 
 const split = (text) => text

@@ -1,11 +1,12 @@
 // 逐段录屏：每一段独立抓帧，帧与相对时间戳落到 .tmp/video/frames/<beat>/
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { launch, setup, goto, evaluate, shot, sleep } from './cdp.mjs';
 import { startCapture } from './cap.mjs';
-import { click, waitFor } from './lib.mjs';
+import { VIDEO_TMP, click, waitFor } from './lib.mjs';
 
 const APP = 'http://127.0.0.1:8801/';
-const OUT = 'D:/CZB/.tmp/video/frames';
+const OUT = join(VIDEO_TMP, 'frames');
 
 export async function smoothScroll(page, y, ms = 900) {
   await evaluate(page, `(async () => {
@@ -218,7 +219,7 @@ async function fill(page, targetMs, t0) {
 const TARGET = { b1: 46200, b2: 38600, b3: 31200, b4: 46700, b5: 22600 };
 const which = process.argv.slice(2);
 // 每次整轮录屏都用干净的 profile：向导、主题、上次会话都不会残留
-const PROFILE = 'D:/CZB/.tmp/video/prof-' + Date.now();
+const PROFILE = join(VIDEO_TMP, 'prof-' + Date.now());
 const page = await launch({ port: 9340, profile: PROFILE });
 try {
   await setup(page);
@@ -236,7 +237,7 @@ try {
     console.log(id, 'frames=' + frames.length, 'span=' + Math.round(frames[frames.length - 1].t) + 'ms');
   };
   for (const id of which) await run(id);
-  await shot(page, 'D:/CZB/.tmp/video/last.png');
+  await shot(page, join(VIDEO_TMP, 'last.png'));
 } finally {
   page.close();
 }

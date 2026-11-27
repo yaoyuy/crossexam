@@ -113,15 +113,32 @@ async function main() {
   within('历史列表接口', list.ms, 300);
 
   // 构建产物的 gzip 体积：这是「十分钟复现」里唯一会随功能增长而变大的东西。
+  // 拆出 vendor-react 等公共 chunk 后，同时校验单 chunk 上限与全部 JS 合计上限：
+  // 既不因拆包误报，也不允许靠无限拆包绕过总体积预算。
   try {
     const distDir = join(ROOT, 'packages/web/dist/assets');
-    let js = 0;
+    let maxJs = 0;
+    let maxJsName = '';
+    let totalJs = 0;
+    let jsCount = 0;
     let css = 0;
     for (const name of readdirSync(distDir)) {
-      if (name.endsWith('.js')) js = Math.max(js, gzipSync(readFileSync(join(distDir, name))).length);
-      if (name.endsWith('.css')) css = Math.max(css, gzipSync(readFileSync(join(distDir, name))).length);
+      if (name.endsWith('.js')) {
+        const size = gzipSync(readFileSync(join(distDir, name))).length;
+        totalJs += size;
+        jsCount += 1;
+        if (size > maxJs) {
+          maxJs = size;
+          maxJsName = name;
+        }
+      }
+      if (name.endsWith('.css')) {
+        css += gzipSync(readFileSync(join(distDir, name))).length;
+      }
     }
-    check('前端 JS（gzip，先 npm run build）', Math.round(js / 1024), 128, 'KB', js > 0 && js <= 128 * 1024);
+    const maxJsLabel = maxJsName ? '前端单 JS chunk（gzip，最大：' + maxJsName + '）' : '前端单 JS chunk（gzip，先 npm run build）';
+    check(maxJsLabel, Math.round(maxJs / 1024), 128, 'KB', jsCount > 0 && maxJs > 0 && maxJs <= 128 * 1024);
+    check('前端全部 JS 合计（gzip，共 ' + String(jsCount) + ' 个 chunk）', Math.round(totalJs / 1024), 160, 'KB', jsCount > 0 && totalJs > 0 && totalJs <= 160 * 1024);
     check('前端 CSS（gzip）', Math.round(css / 1024), 16, 'KB', css > 0 && css <= 16 * 1024);
   } catch {
     check('前端产物存在（先 npm run build）', 0, 1, '个目录', false);

@@ -43,7 +43,7 @@ assemble.mjs ── 拼接 11 段、加淡入淡出 → docs/video/crossexam-dem
 2. **配音**：`npm i --prefix .tmp/vtools msedge-tts`（沙盒里跑，不进 `package.json`，因为评委不需要它）。
 3. **服务端**：`CROSSEXAM_PORT=8801 CROSSEXAM_DB=.tmp/video/video.db node packages/server/src/bin/serve.ts`。
    b1 要录首访体验，**必须先删库**——有历史会话时新手向导不会弹。
-4. 录制机的绝对路径写在脚本顶部（`D:/CZB/...`），换机器改这一处常量即可。
+4. 路径常量统一在 `lib.mjs` 中基于仓库根目录动态推导（`REPO_ROOT` / `VIDEO_TMP` / `OUT_DIR` / `FFMPEG`），不再硬编码本机盘符；自定义 ffmpeg 位置可设 `FFMPEG_PATH`。
 
 ## 踩过的坑（改脚本前先看）
 

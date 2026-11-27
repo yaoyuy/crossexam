@@ -1,11 +1,13 @@
 // 生成 b6–b11 的静态证据页（内容全部取自仓库真实文件与真实命令输出）
 import { readFileSync, mkdirSync, writeFileSync, existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { VIDEO_TMP } from './lib.mjs';
 
-const ROOT = 'D:/CZB/.tmp/video/pages';
+const ROOT = join(VIDEO_TMP, 'pages');
 mkdirSync(ROOT, { recursive: true });
 const read = (p) => readFileSync(p, 'utf8');
-const smoke = read('D:/CZB/.tmp/video/smoke.log');
-const verify = read('D:/CZB/.tmp/video/verify.log');
+const smoke = read(join(VIDEO_TMP, 'smoke.log'));
+const verify = read(join(VIDEO_TMP, 'verify.log'));
 const pickSmoke = smoke.split('\n').filter((l) => l.includes('[ok]'));
 const pickVerify = verify.split('\n').filter((l) => /Tests |Test Files|modules transformed|性能预算通过|冒烟通过/.test(l));
 
