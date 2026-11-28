@@ -126,7 +126,7 @@ npm run repro          # 干净目录复现预演：clone → install → 门禁
 上限是 600 秒：最近一次 99.3 秒（约 6.0 倍余量），最慢的一次 157 秒也还有约 3.8 倍余量。
 
 想联网跑真实模型：**在页面里把「运行模式」切到「联网直连」即可**（不必重启服务）。
-也可以先把下面这行写进 `.env`，页面会读到并允许在联网模式间切换：
+支持任意 OpenAI 兼容协议的多模型接入与导入（DeepSeek / 通义千问 / 智谱 / OpenAI / 本地 Ollama 等），在 `.env` 配置端点与密钥后，界面会自动拉取 `/models` 清单供下拉选择，也支持直接手填任意模型名并按阶段路由思考模型（内置并发限流、429/5xx 指数退避重试与 35s 流式空闲超时保护）：
 
 ```bash
 cp .env.example .env   # 填 LLM_BASE_URL / LLM_API_KEY / LLM_MODEL（任何 OpenAI 兼容端点）
@@ -149,7 +149,7 @@ cp .env.example .env   # 填 LLM_BASE_URL / LLM_API_KEY / LLM_MODEL（任何 Ope
 | `npm run dev` | 前后端热更新（两个进程，开发用） |
 | `npm run verify` | **提交门禁（五道）**：类型检查 + 测试 + 真进程冒烟 + 构建 + 性能预算 |
 | `npm run smoke` | 真起一个服务进程打接口（含 SSE 收尾检查） |
-| `npm run budget` | 性能预算：起服 / 整场回放 / 报告 / 打包的耗时与体积上界，14 项（已含在 `verify` 里） |
+| `npm run budget` | 性能预算：起服 / 整场回放 / 报告 / 打包的耗时与体积上界，15 项（已含在 `verify` 里） |
 | `npm run shots` | 真浏览器（Edge/Chrome + CDP）截 36 张图（含 1280×800 与 1024×768 两档窄屏），控制台有报错即失败 |
 | `npm run stats` | 量一遍代码规模与测试密度（技术文档 3.7.1 那张表就是它的输出） |
 | `npm run e2e:ui` | 真浏览器把每个功能点一遍（187 项断言 + 零控制台报错），红了退出码 1 |
@@ -158,6 +158,7 @@ cp .env.example .env   # 填 LLM_BASE_URL / LLM_API_KEY / LLM_MODEL（任何 Ope
 | `npm run export:prompt` | 导出 AI 协同的 Prompt 链快照到 `docs/prompt-chain/` |
 | `npm run docs:pdf` | 从 `docs/tech/*.md` 重新生成技术文档 PDF（超过 30 页直接失败） |
 | `npm run docs:html` | 只渲染 HTML（排查排版用，不调浏览器） |
+| `npm run check:docs` | **文档口径门禁**：自动比对核心文档中的提交数 / ADR 篇数 / 卡带盘数 / Node 门槛 / 测试文件数与相对链接（`--strict` 发现漂移即返回退出码 1） |
 | `npm run portable:build` | 打一个自带 `node.exe` 的免安装 zip（约 36 MB，Windows x64；见 ADR-0030） |
 | `npm run portable:verify` | 把便携包解压到 `.tmp/` 真启动一遍，八项验收 |
 
@@ -198,7 +199,7 @@ cp .env.example .env   # 填 LLM_BASE_URL / LLM_API_KEY / LLM_MODEL（任何 Ope
 crossexam/
 ├─ packages/shared/     确定性内核：领域模型、锚定、切分、预算、契约、zod 收敛（纯函数，可单测）
 ├─ packages/server/     Hono + SSE 服务端：九阶段流水线（五个核心阶段 + 读 JD 三次 + 收尾一次反问你）、LLM 适配层（live/record/replay）、node:sqlite 存储
-├─ packages/web/        Vite + React 五栏界面：投料台 / 质询舞台 / 岗位要求对照 / 简历原文与岗位要求原文分屏联动高亮
+├─ packages/web/        Vite + React 苹果式暖白一体化六页工作台（首页仪表盘 / 投料台 / 质询舞台 / 历史记录 / 报告导出 / 系统设置，含简历与 JD 分屏联动高亮）
 ├─ tools/dsh-export/    把 AI 协同会话导出成 Prompt 链快照（提交物 #2 的自动化来源）
 ├─ tools/smoke/         真进程冒烟
 ├─ tools/ui-shots/      真浏览器截图（兼作界面控制台门禁）
