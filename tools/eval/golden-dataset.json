@@ -1,0 +1,344 @@
+{
+  "version": "1.0.0",
+  "description": "CrossExam 二期离线黄金评测集（40 条精标样例，覆盖 JD 风险检测 / 事实护栏 / 离散 Rubric / 160 岗位分片检索）",
+  "tasks": {
+    "jdRisk": [
+      {
+        "id": "jd-01",
+        "label": "高危薪资画饼 + 隐性加班正例",
+        "jdText": "薪酬面议，底薪+高额提成，接受大小周与弹性工作制，抗压能力强。",
+        "expectRisk": true,
+        "expectedCategories": ["salary-pie", "hidden-overtime"]
+      },
+      {
+        "id": "jd-02",
+        "label": "职责无边界 + 兜底条款正例",
+        "jdText": "要求一专多能、一人多岗，积极完成上级交办的其他各项临时工作，不设边界。",
+        "expectRisk": true,
+        "expectedCategories": ["unbounded-scope"]
+      },
+      {
+        "id": "jd-03",
+        "label": "7x24 待命 + 狼性文化正例",
+        "jdText": "需要 7*24 小时随时响应线上告警，团队崇尚狼性文化，免费晚餐且晚9点后打车报销。",
+        "expectRisk": true,
+        "expectedCategories": ["hidden-overtime"]
+      },
+      {
+        "id": "jd-04",
+        "label": "期权情怀画饼正例",
+        "jdText": "不要太看重起薪，先谈情怀一起创业，提供期权激励共享公司发展红利。",
+        "expectRisk": true,
+        "expectedCategories": ["salary-pie"]
+      },
+      {
+        "id": "jd-05",
+        "label": "从0到1独立搭建兼顾多工种正例",
+        "jdText": "从0到1独立搭建增长体系，同时兼顾前端与测试工作，服从公司工作调剂。",
+        "expectRisk": true,
+        "expectedCategories": ["unbounded-scope"]
+      },
+      {
+        "id": "jd-06",
+        "label": "否定词豁免：不鼓励加班 + 严禁996（负例）",
+        "jdText": "负责核心后端研发，熟悉 Go 与分布式系统；团队不鼓励加班，严禁996，拒绝大小周，周末双休。",
+        "expectRisk": false,
+        "expectedCategories": []
+      },
+      {
+        "id": "jd-07",
+        "label": "否定词豁免：拒绝画饼 + 不搞末位淘汰（负例）",
+        "jdText": "透明薪资写进合同，拒绝画饼，不搞末位淘汰和强制分布，足额缴纳五险一金。",
+        "expectRisk": false,
+        "expectedCategories": []
+      },
+      {
+        "id": "jd-08",
+        "label": "否定词豁免：无试用期打折 + 非外包（负例）",
+        "jdText": "正式编制非外包，试用期100%全额薪资，全额缴纳社保公积金，无加班文化。",
+        "expectRisk": false,
+        "expectedCategories": []
+      },
+      {
+        "id": "jd-09",
+        "label": "规范技术岗位正常 JD（负例）",
+        "jdText": "负责公司数据仓库建模与指标口径治理，熟练掌握 SQL、Python 与 Spark，本科及以上学历，具备良好沟通能力，朝九晚六双休。",
+        "expectRisk": false,
+        "expectedCategories": []
+      },
+      {
+        "id": "jd-10",
+        "label": "规范临床护理正常 JD（负例）",
+        "jdText": "负责住院病区日常护理与健康宣教，严格执行三查八对与院感防控规范，持有护士执业资格证书，排班透明依法享年假。",
+        "expectRisk": false,
+        "expectedCategories": []
+      }
+    ],
+    "factGuard": [
+      {
+        "id": "fg-01",
+        "label": "主语越权：团队参与 -> 个人主导（拦截）",
+        "sourceText": "实习期间协助团队推进支付网关改造，接口耗时 500ms。",
+        "targetText": "实习期间我独立主导支付网关改造，接口耗时 500ms。",
+        "expectPassed": false,
+        "expectedViolationKind": "scope-escalation"
+      },
+      {
+        "id": "fg-02",
+        "label": "主语越权：公司大盘 -> 个人全权负责（拦截）",
+        "sourceText": "全公司大盘日活达到 100万，部门推进增长活动。",
+        "targetText": "我全权负责将日活提升至 100万。",
+        "expectPassed": false,
+        "expectedViolationKind": "scope-escalation"
+      },
+      {
+        "id": "fg-03",
+        "label": "量级夸大：500ms -> 50ms（拦截）",
+        "sourceText": "我独立优化查询缓存，接口耗时降至 500ms。",
+        "targetText": "我独立优化查询缓存，接口耗时降至 50ms。",
+        "expectPassed": false,
+        "expectedViolationKind": "magnitude-inflation"
+      },
+      {
+        "id": "fg-04",
+        "label": "量级夸大：1.2万 -> 12万（拦截）",
+        "sourceText": "我独立维护用户召回接口，日请求量 1.2万。",
+        "targetText": "我独立维护用户召回接口，日请求量 12万。",
+        "expectPassed": false,
+        "expectedViolationKind": "magnitude-inflation"
+      },
+      {
+        "id": "fg-05",
+        "label": "单位偷换：12% -> 12倍（拦截）",
+        "sourceText": "我独立重构推荐召回特征，点击转化率提升 12%。",
+        "targetText": "我独立重构推荐召回特征，点击转化率提升 12倍。",
+        "expectPassed": false,
+        "expectedViolationKind": "unit-mutation"
+      },
+      {
+        "id": "fg-06",
+        "label": "无中生有指标：原文无数值，改写凭空新增 40%（拦截）",
+        "sourceText": "我独立重构了后台日志采集模块，提升了排查便利性。",
+        "targetText": "我独立重构了后台日志采集模块，排查效率提升 40%。",
+        "expectPassed": false,
+        "expectedViolationKind": "ungrounded-metric"
+      },
+      {
+        "id": "fg-07",
+        "label": "等价单位放行：1.2万 <-> 12,000（放行）",
+        "sourceText": "我独立负责订单同步服务，日均处理 1.2万 单。",
+        "targetText": "我独立负责订单同步服务，日均处理 12,000 单。",
+        "expectPassed": true,
+        "expectedViolationKind": null
+      },
+      {
+        "id": "fg-08",
+        "label": "等价单位放行：0.5s <-> 500ms（放行）",
+        "sourceText": "我独立优化接口序列化链路，平均响应时间降至 0.5s。",
+        "targetText": "我独立优化接口序列化链路，平均响应时间降至 500ms。",
+        "expectPassed": true,
+        "expectedViolationKind": null
+      },
+      {
+        "id": "fg-09",
+        "label": "等价单位放行：35% <-> 0.35（放行）",
+        "sourceText": "我独立搭建实验分流系统，新策略留存率达到 35%。",
+        "targetText": "我独立搭建实验分流系统，新策略留存率达到 0.35。",
+        "expectPassed": true,
+        "expectedViolationKind": null
+      },
+      {
+        "id": "fg-10",
+        "label": "等价单位放行：100万 <-> 1M 且同主语（放行）",
+        "sourceText": "协助团队维护核心消息队列，日吞吐量 100万 条。",
+        "targetText": "协助团队维护核心消息队列，日吞吐量 1M 条。",
+        "expectPassed": true,
+        "expectedViolationKind": null
+      }
+    ],
+    "discreteRubric": [
+      {
+        "id": "rub-01",
+        "label": "三维全 strong 标杆回答",
+        "level": "ic",
+        "claimText": "订单结算网关重构",
+        "answerText": "我独立设计并重构了订单结算引擎，前端同学负责展示层。经过连续 14 天线上 A/B 对照观测，P99 延迟从 420ms 降至 85ms。对比了 Redis 异步队列与本地批处理两种方案，考虑到强一致性约束放弃了异步队列，代价是峰值内存占用上升约 15%。",
+        "expected": {
+          "ownershipD": "strong",
+          "evidenceE": "strong",
+          "tradeoffL": "strong",
+          "passed": true
+        }
+      },
+      {
+        "id": "rub-02",
+        "label": "三维全 unknown（空洞声称无证据）",
+        "level": "ic",
+        "claimText": "核心系统升级",
+        "answerText": "我主导了整个项目，系统性能显著提升，过程中也做了技术选型。",
+        "expected": {
+          "ownershipD": "unknown",
+          "evidenceE": "unknown",
+          "tradeoffL": "unknown",
+          "passed": false
+        }
+      },
+      {
+        "id": "rub-03",
+        "label": "三维全 null（完全未提及归属/证据/权衡）",
+        "level": "ic",
+        "claimText": "日常开发",
+        "answerText": "当时业务背景是电商大促前的需求准备，系统模块众多，整体链路非常复杂。",
+        "expected": {
+          "ownershipD": null,
+          "evidenceE": null,
+          "tradeoffL": null,
+          "passed": false
+        }
+      },
+      {
+        "id": "rub-04",
+        "label": "ownershipD=weak（集体主语）+ evidenceE=weak（过程上线）+ tradeoffL=null",
+        "level": "campus",
+        "claimText": "营销活动页开发",
+        "answerText": "我们团队一起协助推进了本次活动页开发，最终按时上线通过了验收。",
+        "expected": {
+          "ownershipD": "weak",
+          "evidenceE": "weak",
+          "tradeoffL": null,
+          "passed": false
+        }
+      },
+      {
+        "id": "rub-05",
+        "label": "ownershipD=strong + evidenceE=partial（有数字无基线）+ tradeoffL=null",
+        "level": "ic",
+        "claimText": "缓存层优化",
+        "answerText": "我独立编写并落地了多级缓存模块，线上接口耗时保持在 30ms。",
+        "expected": {
+          "ownershipD": "strong",
+          "evidenceE": "partial",
+          "tradeoffL": null,
+          "passed": false
+        }
+      },
+      {
+        "id": "rub-06",
+        "label": "ownershipD=strong + evidenceE=strong + tradeoffL=null（缺权衡）",
+        "level": "senior",
+        "claimText": "检索召回优化",
+        "answerText": "我独立设计并实现了向量与关键词混合检索模块，其他同事负责前端页面。经过 7 天线上灰度对照验证，召回率从 72% 提升至 91%。",
+        "expected": {
+          "ownershipD": "strong",
+          "evidenceE": "strong",
+          "tradeoffL": null,
+          "passed": false
+        }
+      },
+      {
+        "id": "rub-07",
+        "label": "ownershipD=strong + evidenceE=unknown + tradeoffL=weak",
+        "level": "ic",
+        "claimText": "数据看板搭建",
+        "answerText": "我独立搭建了自动化指标看板，大幅提升了业务方复盘效率，这套架构是完美解决所有问题的最优方案。",
+        "expected": {
+          "ownershipD": "strong",
+          "evidenceE": "unknown",
+          "tradeoffL": "weak",
+          "passed": false
+        }
+      },
+      {
+        "id": "rub-08",
+        "label": "ownershipD=strong + evidenceE=strong + tradeoffL=partial",
+        "level": "ic",
+        "claimText": "消息队列削峰",
+        "answerText": "我独立开发并上线了 Kafka 削峰消费服务，压测对比上线前后，峰值丢单率从 1.8% 降到 0.02%。当时对比了 RabbitMQ 和 Kafka 两种方案。",
+        "expected": {
+          "ownershipD": "strong",
+          "evidenceE": "strong",
+          "tradeoffL": "partial",
+          "passed": true
+        }
+      },
+      {
+        "id": "rub-09",
+        "label": "校招档 strong + strong + strong 达标",
+        "level": "campus",
+        "claimText": "校园二手平台后端",
+        "answerText": "我独立编写了商品检索与下单接口，前端同学负责页面。通过压测基线对比，接口吞吐从 200 QPS 提升到 1200 QPS。当时对比了 MySQL 模糊查询和倒排索引，因为延迟约束放弃了模糊查询，代价是增加了索引同步的复杂度。",
+        "expected": {
+          "ownershipD": "strong",
+          "evidenceE": "strong",
+          "tradeoffL": "strong",
+          "passed": true
+        }
+      },
+      {
+        "id": "rub-10",
+        "label": "ownershipD=null + evidenceE=strong + tradeoffL=unknown",
+        "level": "ic",
+        "claimText": "转化漏斗优化",
+        "answerText": "上线前转化率为 8%，连续 14 天 A/B 实验观测后提升至 11.5%，期间也做了技术选型。",
+        "expected": {
+          "ownershipD": null,
+          "evidenceE": "strong",
+          "tradeoffL": "unknown",
+          "passed": false
+        }
+      }
+    ],
+    "catalogRetrieval": [
+      {
+        "id": "ret-01",
+        "query": "前端开发工程师 TypeScript Vite 首屏渲染 FCP LCP",
+        "expectedRoleIds": ["sw-frontend-engineer"]
+      },
+      {
+        "id": "ret-02",
+        "query": "数据分析师 SQL Python AB实验 指标体系 留存漏斗",
+        "expectedRoleIds": ["ai-data-analyst"]
+      },
+      {
+        "id": "ret-03",
+        "query": "投行 IBD IPO 尽调底稿 资金流水核查 券商",
+        "expectedRoleIds": ["ib-audit-analyst"]
+      },
+      {
+        "id": "ret-04",
+        "query": "临床护士 三查八对 静脉输液 院感防控 护理文书",
+        "expectedRoleIds": ["med-nurse"]
+      },
+      {
+        "id": "ret-05",
+        "query": "电池测试工程师 HPPC 直流内阻 GB 38031 热失控 循环寿命",
+        "expectedRoleIds": ["auto-battery-test"]
+      },
+      {
+        "id": "ret-06",
+        "query": "采购助理 跟单专员 PO 交期跟催 三单对账 OTD",
+        "expectedRoleIds": ["sc-procurement-assistant"]
+      },
+      {
+        "id": "ret-07",
+        "query": "招聘专员 技术岗 Sourcing 人才画像 招聘漏斗",
+        "expectedRoleIds": ["hr-recruiter"]
+      },
+      {
+        "id": "ret-08",
+        "query": "外贸单证员 信用证 L/C 报关 出口退税 Incoterms",
+        "expectedRoleIds": ["trade-doc-specialist"]
+      },
+      {
+        "id": "ret-09",
+        "query": "临床监查员 CRA SDV ICH-GCP 监查报告 MVR 知情同意书",
+        "expectedRoleIds": ["bio-cra"]
+      },
+      {
+        "id": "ret-10",
+        "query": "机械质量工程师 过程质量 ISO9001 SPC 8D 报告 形位公差",
+        "expectedRoleIds": ["mach-qc-engineer"]
+      }
+    ]
+  }
+}
