@@ -716,6 +716,78 @@ mark.anchor-revised {
   letter-spacing: 0.03em;
   color: var(--color-ink-500);
 }
+.nav-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.nav-chevron {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 26px;
+  flex: none;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--color-ink-500);
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+.nav-chevron:hover {
+  background: color-mix(in oklab, var(--cx-nav-active) 70%, transparent);
+  color: var(--color-ink-100);
+}
+@media (min-width: 1280px) {
+  .nav-chevron {
+    display: inline-flex;
+  }
+}
+.nav-subtree {
+  display: none;
+  margin: 2px 0 4px 18px;
+  padding-left: 9px;
+  border-left: 1px solid var(--cx-sidebar-border);
+  flex-direction: column;
+  gap: 1px;
+}
+@media (min-width: 1280px) {
+  .nav-subtree {
+    display: flex;
+  }
+}
+.nav-subitem {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  padding: 5px 8px;
+  border-radius: 7px;
+  border: 0;
+  background: transparent;
+  color: var(--color-ink-400);
+  font-size: 12px;
+  font-weight: 450;
+  line-height: 1.3;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+.nav-subitem:hover {
+  background: color-mix(in oklab, var(--cx-nav-active) 55%, transparent);
+  color: var(--color-ink-100);
+}
+.nav-subitem-on {
+  background: color-mix(in oklab, var(--cx-nav-active) 80%, transparent);
+  color: var(--color-ink-100);
+  font-weight: 550;
+}
+.nav-section-divider {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--cx-sidebar-border);
+}
 
 /* ---------- 标签页 ---------- */
 .tabs {

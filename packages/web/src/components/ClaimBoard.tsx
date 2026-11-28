@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 
 import { CLAIM_CATEGORY_LABEL, personaLabelOf, VERDICT_CRITERIA, VERDICT_LABEL } from '../labels.ts';
-import type { Anchor, Requirement, VerdictOutcome } from '../api.ts';
+import { submitPractice } from '../api.ts';
+import type { Anchor, PracticeLevel, PracticeResult, Requirement, VerdictOutcome } from '../api.ts';
 import { buildOralCard } from '../oralCard.ts';
 import type { ClaimView, SandboxState } from '../state.ts';
 import { liveText } from '../state.ts';
@@ -210,14 +211,28 @@ function SupplementBlock(props: {
 
 const ORAL_LIMIT_SECONDS = 60;
 
+const PRACTICE_LEVEL_META: Record<PracticeLevel, { label: string; tone: 'solid' | 'warn' | 'danger' }> = {
+  solid: { label: '站得住', tone: 'solid' },
+  partial: { label: '待补强', tone: 'warn' },
+  weak: { label: '偏薄弱', tone: 'danger' },
+};
+
 /**
- * F03 60 秒面试口述答题卡（纯前端确定性派生，零 API 费用离线可用）。
- * 展示「定调句 + 核心动作 + 量化边界」，附带 220 字/分估算时长与 2px 60 秒倒计时细条。
+ * F03 60 秒面试口述答题卡（纯前端确定性派生，零 API 费用离线可用）
+ * + 真人口述演练即时评分（调用后端零费用启发式评分接口 POST /api/sessions/:id/claims/:claimId/practice）。
  */
-function OralCardBlock(props: { item: ClaimView }) {
+function OralCardBlock(props: {
+  item: ClaimView;
+  sessionId?: string | null;
+  onSaveSupplement?: (claimId: string, text: string) => void;
+}) {
   const card = useMemo(() => buildOralCard(props.item), [props.item]);
   const [remaining, setRemaining] = useState(ORAL_LIMIT_SECONDS);
   const [running, setRunning] = useState(false);
+  const [answer, setAnswer] = useState('');
+  const [scoring, setScoring] = useState(false);
+  const [practiceError, setPracticeError] = useState<string | null>(null);
+  const [practiceResult, setPracticeResult] = useState<PracticeResult | null>(null);
 
   useEffect(() => {
     if (!running) return;
@@ -234,6 +249,29 @@ function OralCardBlock(props: { item: ClaimView }) {
   }, [running]);
 
   const percent = Math.max(0, Math.min(100, (remaining / ORAL_LIMIT_SECONDS) * 100));
+
+  const handleScore = async () => {
+    const sid = props.sessionId;
+    if (sid === undefined || sid === null) {
+      setPracticeError('当前会话尚未保存，无法提交演练评分。');
+      return;
+    }
+    const text = answer.trim();
+    if (text.length < 5) {
+      setPracticeError('口述回答至少输入 5 个字再提交评分。');
+      return;
+    }
+    setScoring(true);
+    setPracticeError(null);
+    try {
+      const res = await submitPractice(sid, props.item.claim.id, text);
+      setPracticeResult(res);
+    } catch (err) {
+      setPracticeError(err instanceof Error ? err.message : '口述评分请求失败');
+    } finally {
+      setScoring(false);
+    }
+  };
 
   return (
     <div
@@ -307,6 +345,85 @@ function OralCardBlock(props: { item: ClaimView }) {
           <dd className="mt-0.5 text-ink-300">{card.boundary}</dd>
         </div>
       </dl>
+
+      {props.sessionId === undefined || props.sessionId === null ? null : (
+        <div className="mt-1 flex flex-col gap-2 border-t border-[var(--cx-hair)] pt-2.5">
+          <label className="text-[11px] font-semibold text-ink-400" htmlFor={'oral-practice-' + props.item.claim.id}>
+            试着口述作答（零费用即时评分）
+          </label>
+          <textarea
+            id={'oral-practice-' + props.item.claim.id}
+            data-shot={'oral-practice-input-' + props.item.claim.id}
+            rows={2}
+            className="w-full resize-y rounded-[8px] border border-[var(--cx-hair-strong)] bg-[var(--cx-surface)] px-2.5 py-1.5 text-[12px] leading-relaxed text-ink-100 placeholder:text-ink-500 focus:border-ember-500 focus:outline-none"
+            placeholder="口述你的真实作答：给出具体数字对比、你的排查/落地动作以及个人负责边界…"
+            value={answer}
+            onChange={(e) => setAnswer(e.target.value)}
+          />
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] text-ink-500">离线启发式评分，不消耗任何模型额度</span>
+            <button
+              type="button"
+              data-shot={'oral-practice-submit-' + props.item.claim.id}
+              disabled={scoring}
+              className="btn px-2.5 py-1 text-[11.5px]"
+              onClick={() => void handleScore()}
+            >
+              {scoring ? '评分中…' : '提交评分'}
+            </button>
+          </div>
+          {practiceError === null ? null : (
+            <p className="text-[11.5px] text-rose-ink">{practiceError}</p>
+          )}
+          {practiceResult === null ? null : (
+            <div
+              data-shot={'oral-practice-result-' + props.item.claim.id}
+              className="flex flex-col gap-1.5 rounded-[8px] border border-[var(--cx-hair)] bg-[var(--cx-surface)] p-2.5 text-[12px]"
+            >
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-mono text-[13px] font-semibold text-ink-100">
+                  {String(practiceResult.score)} / 100
+                </span>
+                <Badge tone={PRACTICE_LEVEL_META[practiceResult.level].tone}>
+                  {PRACTICE_LEVEL_META[practiceResult.level].label}
+                </Badge>
+                <span className="text-[11px] text-ink-400">{practiceResult.feedback}</span>
+              </div>
+              {practiceResult.missingPoints.length === 0 ? null : (
+                <div>
+                  <p className="text-[11px] font-semibold text-amber-ink">缺失要点</p>
+                  <ul className="mt-0.5 list-disc pl-4 text-[11.5px] leading-relaxed text-ink-300">
+                    {practiceResult.missingPoints.map((pt, idx) => (
+                      <li key={String(idx)}>{pt}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              {practiceResult.verifiedFacts.length === 0 ? null : (
+                <div>
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-[11px] font-semibold text-mint-400">抽取到的可验证事实</p>
+                    {props.onSaveSupplement === undefined ? null : (
+                      <button
+                        type="button"
+                        className="chip cursor-pointer hover:border-ember-500 hover:text-ink-100"
+                        onClick={() => props.onSaveSupplement?.(props.item.claim.id, practiceResult.verifiedFacts.join('；'))}
+                      >
+                        写入补充说明
+                      </button>
+                    )}
+                  </div>
+                  <ul className="mt-0.5 list-disc pl-4 text-[11.5px] leading-relaxed text-ink-200">
+                    {practiceResult.verifiedFacts.map((fact, idx) => (
+                      <li key={String(idx)}>{fact}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }
@@ -314,6 +431,7 @@ function OralCardBlock(props: { item: ClaimView }) {
 function ClaimCard(props: {
   item: ClaimView;
   state: SandboxState;
+  sessionId?: string | null;
   onFocus: (anchor: Anchor) => void;
   /** 点开「这条追问照着哪条岗位要求问」时，把右栏切到 JD 原文的那一段 */
   onFocusJd?: (anchor: Anchor) => void;
@@ -496,7 +614,7 @@ function ClaimCard(props: {
           </div>
 
           {cardMode === 'oral' ? (
-            <OralCardBlock item={item} />
+            <OralCardBlock item={item} sessionId={props.sessionId} onSaveSupplement={props.onSaveSupplement} />
           ) : (
             <>
               <VerdictBlock outcome={item.verdict} onFocus={props.onFocus} />
@@ -573,6 +691,7 @@ const MECHANISMS: { icon: IconName; name: string; text: string; box: string }[] 
 
 export function ClaimBoard(props: {
   state: SandboxState;
+  sessionId?: string | null;
   onFocus: (anchor: Anchor) => void;
   /** 自定义面试官的中文名不在前端枚举里，得由上层从契约里查出来给过来 */
   interviewerName?: (id: string) => string | undefined;
@@ -646,6 +765,7 @@ export function ClaimBoard(props: {
             key={item.claim.id}
             item={item}
             state={state}
+            sessionId={props.sessionId}
             onFocus={props.onFocus}
             onFocusJd={props.onFocusJd}
             requirementOf={props.requirementOf}

@@ -1534,3 +1534,37 @@ export async function saveProviderConfig(input: ProviderConfigInput): Promise<Pr
     };
   }
 }
+
+export type PracticeLevel = 'solid' | 'partial' | 'weak';
+
+export interface PracticeResult {
+  claimId: string;
+  score: number;
+  level: PracticeLevel;
+  feedback: string;
+  missingPoints: string[];
+  verifiedFacts: string[];
+  mode: 'offline-heuristic';
+}
+
+/**
+ * 提交单条主张的真人口述演练回答（零费用离线启发式评分，不调用外部模型）。
+ */
+export async function submitPractice(
+  sessionId: string,
+  claimId: string,
+  answer: string,
+): Promise<PracticeResult> {
+  const res = await fetch(
+    '/api/sessions/' + encodeURIComponent(sessionId) + '/claims/' + encodeURIComponent(claimId) + '/practice',
+    {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', accept: 'application/json' },
+      body: JSON.stringify({ answer }),
+    },
+  );
+  if (!res.ok) {
+    throw new ApiError(await readError(res), res.status);
+  }
+  return (await res.json()) as PracticeResult;
+}

@@ -1209,6 +1209,82 @@ export function App() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [page, commandOpen, wizardOpen, helpOpen, growthOpen, studioOpen, sandbox.claims, activeClaimId]);
 
+  const handleSubNav = useCallback(
+    (targetPage: PageId, anchorOrAction: string) => {
+      if (anchorOrAction === 'action:demo') {
+        handleUseDemo();
+        return;
+      }
+      if (anchorOrAction === 'action:command') {
+        setCommandOpen(true);
+        return;
+      }
+      if (anchorOrAction === 'action:wizard') {
+        setWizardOpen(true);
+        return;
+      }
+      if (anchorOrAction === 'action:studio') {
+        setStudioOpen(true);
+        return;
+      }
+      if (anchorOrAction === 'action:growth') {
+        handleOpenGrowth();
+        return;
+      }
+      if (anchorOrAction === 'action:help') {
+        setHelpOpen(true);
+        return;
+      }
+      if (anchorOrAction === 'action:theme') {
+        handleToggleTheme();
+        return;
+      }
+
+      handlePickPage(targetPage);
+      window.requestAnimationFrame(() => {
+        window.requestAnimationFrame(() => {
+          if (anchorOrAction === 'action:provider') {
+            const toggle = document.querySelector('[data-shot="provider-toggle"]');
+            if (toggle instanceof HTMLElement) {
+              if (document.querySelector('[data-shot="provider-panel"]') === null) {
+                toggle.click();
+              }
+              toggle.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }
+            return;
+          }
+          if (anchorOrAction === 'action:oral') {
+            const tab = document.querySelector('[data-shot^="tab-oral-"]');
+            if (tab instanceof HTMLElement) {
+              tab.click();
+              tab.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            } else {
+              const claims = document.querySelector('[data-shot="claims"]');
+              if (claims instanceof HTMLElement) claims.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }
+            return;
+          }
+          if (anchorOrAction === 'action:gate') {
+            const gate = document.querySelector('[data-shot="gate-audit"]');
+            if (gate instanceof HTMLElement) {
+              const toggle = gate.querySelector('[data-shot="gate-audit-toggle"]');
+              if (toggle instanceof HTMLElement && toggle.getAttribute('aria-expanded') === 'false') {
+                toggle.click();
+              }
+              gate.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }
+            return;
+          }
+          const target = document.querySelector(anchorOrAction);
+          if (target instanceof HTMLElement) {
+            target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          }
+        });
+      });
+    },
+    [handlePickPage, handleUseDemo, handleOpenGrowth, handleToggleTheme],
+  );
+
   const commandItems = useMemo<CommandItem[]>(() => {
     const items: CommandItem[] = [
       ...PAGE_ITEMS.map((item) => ({
@@ -1440,7 +1516,16 @@ export function App() {
       </header>
 
       <div className="flex min-h-0 flex-1 flex-col xl:flex-row">
-        <SideNav page={page} onPick={handlePickPage} badges={navBadges} />
+        <SideNav
+          page={page}
+          onPick={handlePickPage}
+          onSubNav={handleSubNav}
+          sessions={sessions}
+          activeSessionId={sandbox.sessionId}
+          onLoadSession={(id) => void handleLoadSession(id)}
+          onUseDemo={handleUseDemo}
+          badges={navBadges}
+        />
 
         <main
           className={
@@ -1582,6 +1667,7 @@ export function App() {
                 <ClaimBoard
                   embedded
                   state={sandbox}
+                  sessionId={sandbox.sessionId}
                   onFocus={(anchor) => dispatch({ type: 'focus', anchor })}
                   onFocusJd={handleFocusJd}
                   requirementOf={requirementOf}
@@ -1715,6 +1801,8 @@ export function App() {
                 onOpenHelp={() => setHelpOpen(true)}
                 onOpenWizard={() => setWizardOpen(true)}
                 health={health}
+                runMode={runMode}
+                onOpenProvider={() => handleSubNav('intake', 'action:provider')}
               />
             </div>
           ) : null}
