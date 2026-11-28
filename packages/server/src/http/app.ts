@@ -45,7 +45,26 @@ import {
 } from '@crossexam/shared';
 import type { Difficulty, IntentContract, InterviewerDraft, JobDescription, RewriteStyle } from '@crossexam/shared';
 import { DEMO_JD, DEMO_RESUME, DEMO_TITLE } from '../demo-content.ts';
-import { createLlmClient, createReplayClient, defaultCassetteDir, describeClient, listLiveModels, LlmError, LLM_MODES, MODE_LABEL, resolveLiveConfig } from '../llm/index.ts';
+import {
+  PROVIDER_PRESETS,
+  clearRuntimeLlmConfig,
+  createLlmClient,
+  createReplayClient,
+  defaultCassetteDir,
+  describeClient,
+  effectiveLlmConfig,
+  isValidHttpUrl,
+  listLiveModels,
+  LlmError,
+  LLM_MODES,
+  MODE_LABEL,
+  providerPresetById,
+  publicLlmConfigStatus,
+  resolveLiveConfig,
+  setRuntimeLlmConfig,
+} from '../llm/index.ts';
+import type { ProviderId } from '../llm/index.ts';
+import { evaluatePracticeAnswer } from '../practice.ts';
 import { createSynthesizingClient, syntheticTallyOf } from '../llm/synth-demo.ts';
 import type { SyntheticTally } from '../llm/synth-demo.ts';
 import type { LlmClient, LlmMode } from '../llm/types.ts';
@@ -199,14 +218,24 @@ function modeField(value: unknown): LlmMode | null | undefined {
 }
 
 /**
- * 联网是否就绪：只查两个真正必需的环境变量。
- * 模型名可以来自界面输入，所以 LLM_MODEL 缺失不算「没配好」，界面会提示可以直接手填。
+ * 联网是否就绪：优先读取进程内存临时导入的模型配置，未设置时回退 .env 环境变量。
+ * 本地免 Key 端点（如 Ollama / vLLM）不需要 API Key 也可就绪。
  */
-function liveReadiness(): { ready: boolean; missing: string[] } {
-  const missing: string[] = [];
-  if ((process.env['LLM_BASE_URL'] ?? '').trim() === '') missing.push('LLM_BASE_URL');
-  if ((process.env['LLM_API_KEY'] ?? '').trim() === '') missing.push('LLM_API_KEY');
-  return { ready: missing.length === 0, missing };
+function liveReadiness(): {
+  ready: boolean;
+  missing: string[];
+  source: 'runtime' | 'env' | 'none';
+  providerId: ProviderId | null;
+  model: string;
+} {
+  const status = publicLlmConfigStatus();
+  return {
+    ready: status.ready,
+    missing: status.missing,
+    source: status.source,
+    providerId: status.providerId,
+    model: status.model,
+  };
 }
 
 function numberField(value: unknown): number | undefined {
@@ -596,17 +625,18 @@ export function createApp(opts: AppOptions): Hono {
     };
   };
 
-  app.get('/api/health', (c) =>
-    c.json({
+  app.get('/api/health', (c) => {
+    const live = liveReadiness();
+    return c.json({
       ok: true,
       mode: client.mode,
       runMode: describeClient(client, cassetteDir),
-      model,
+      model: live.model || model,
       reasoning,
       cassetteDir,
       modes: LLM_MODES,
       modeLabels: MODE_LABEL,
-      live: liveReadiness(),
+      live,
       // 明说「这台机器支持开跑前预检」：界面据此决定要不要先问一句，
       // 不声明的话它会盲探一次 POST /api/preflight，在门禁里留下一行 404。
       preflight: true,
@@ -617,8 +647,69 @@ export function createApp(opts: AppOptions): Hono {
       defaultDifficulty: DEFAULT_DIFFICULTY,
       styles: rewriteStyleViews(),
       defaultStyle: DEFAULT_REWRITE_STYLE,
+    });
+  });
+
+  /**
+   * 多模型 OpenAI 兼容 Provider 预设清单 + 当前生效配置（严格脱敏，绝不回传明文 Key）。
+   */
+  app.get('/api/providers', (c) =>
+    c.json({
+      presets: PROVIDER_PRESETS,
+      active: publicLlmConfigStatus(),
     }),
   );
+
+  /**
+   * 在进程内存中临时导入模型端点配置，无需重启服务即可让 /api/health 与后续真实调用生效。
+   * 绝不写入磁盘或 SQLite；返回体仅含 hasApiKey 与脱敏前缀，绝不回传明文 Key。
+   */
+  app.post('/api/providers/config', async (c) => {
+    const body = await readBody(c);
+    const rawProviderId = textField(body['providerId']).toLowerCase();
+    const preset = rawProviderId === '' ? null : providerPresetById(rawProviderId);
+    if (rawProviderId !== '' && preset === null) {
+      return c.json({ error: '不支持的模型商预设：' + rawProviderId + '。' }, 400);
+    }
+
+    const rawBaseUrl = textField(body['baseUrl']);
+    const baseUrl = rawBaseUrl !== '' ? rawBaseUrl : (preset?.baseUrl ?? '');
+    if (!isValidHttpUrl(baseUrl)) {
+      return c.json({ error: 'baseUrl 必须是合法的 http:// 或 https:// 地址。' }, 400);
+    }
+
+    const rawModel = textField(body['model']);
+    const targetModel = rawModel !== '' ? rawModel : (preset?.defaultModel ?? '');
+    if (targetModel === '') {
+      return c.json({ error: '请填写或选择一个模型名称（model）。' }, 400);
+    }
+
+    const apiKey = typeof body['apiKey'] === 'string' ? body['apiKey'].trim() : '';
+    setRuntimeLlmConfig({
+      providerId: preset?.id,
+      baseUrl,
+      model: targetModel,
+      apiKey,
+    });
+
+    return c.json({
+      ok: true,
+      active: publicLlmConfigStatus(),
+      live: liveReadiness(),
+    });
+  });
+
+  /**
+   * 清除进程内存中的临时模型配置，恢复 .env 环境变量默认值。
+   */
+  app.delete('/api/providers/config', (c) => {
+    clearRuntimeLlmConfig();
+    return c.json({
+      ok: true,
+      active: publicLlmConfigStatus(),
+      live: liveReadiness(),
+    });
+  });
 
   /**
    * 真实端点上有哪些模型。**只在用户选了联网时前端才会调它**：
@@ -1273,6 +1364,27 @@ export function createApp(opts: AppOptions): Hono {
     });
   });
 
+  /**
+   * 真人单题口述演练评分接口（零费用离线启发式分析，不调任何外部 LLM API）。
+   */
+  app.post('/api/sessions/:id/claims/:claimId/practice', async (c) => {
+    const id = c.req.param('id');
+    const claimId = c.req.param('claimId');
+    const view = assembleSession(db, id);
+    if (view === null) return c.json({ error: '会话不存在：' + id }, 404);
+    const claim = view.claims.find((item) => item.id === claimId);
+    if (claim === undefined) return c.json({ error: '会话里找不到这条主张：' + claimId }, 404);
+
+    const body = await readBody(c);
+    const answer = textField(body['answer']);
+    if (answer.length < 5) {
+      return c.json({ error: '口述回答太短了，至少说 5 个字再提交演练评分。' }, 400);
+    }
+
+    const claimProbes = view.probes.filter((probe) => probe.claimId === claimId);
+    return c.json(evaluatePracticeAnswer(claim, claimProbes, answer));
+  });
+
   app.get('/api/stats', (c) => {
     const session = c.req.query('session');
     return c.json(llmStats(db, session === undefined || session === '' ? undefined : session));
@@ -1289,7 +1401,7 @@ export function createApp(opts: AppOptions): Hono {
     // 用会话行里记的模式与模型，而不是进程启动时的那一套：
     // 同一场会话重跑，必须和它当初跑的是同一种东西。
     const sessionModel = textField(session.meta['model']);
-    const runModel = sessionModel === '' ? model : sessionModel;
+    const runModel = sessionModel === '' ? (effectiveLlmConfig().model || model) : sessionModel;
     const runClient = clientFor(session.llmMode, runModel);
     const runInput = {
       db,

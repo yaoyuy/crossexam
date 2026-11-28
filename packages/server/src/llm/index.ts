@@ -94,10 +94,31 @@ export function describeClient(client: LlmClient, dir: string, routes: Record<st
 
 export { CASSETTE_VERSION, cassettePath, defaultCassetteDir, digestFor, listCassettes, readCassette, writeCassette } from './cassette.ts';
 export { buildPayload, createLiveClient, endpointOf, listLiveModels, parseSseData, readUsage, resolveLiveConfig } from './live.ts';
+export {
+  PROVIDER_PRESETS,
+  allowsKeylessEndpoint,
+  clearRuntimeLlmConfig,
+  effectiveLlmConfig,
+  getRuntimeLlmConfig,
+  isProviderId,
+  isValidHttpUrl,
+  maskApiKey,
+  providerPresetById,
+  publicLlmConfigStatus,
+  setRuntimeLlmConfig,
+} from './providers.ts';
 export { chunkText, createReplayClient, REPLAY_CHUNK_SIZE } from './replay.ts';
 export { withStageModels } from './routing.ts';
 export { EMPTY_USAGE, LlmError } from './types.ts';
 
 export type { CassetteEntry, CassetteSummary } from './cassette.ts';
 export type { LiveConfig, LiveModelList, SseChunk } from './live.ts';
+export type {
+  EffectiveLlmConfig,
+  ProviderId,
+  ProviderPreset,
+  PublicLlmConfigStatus,
+  RuntimeLlmConfig,
+  RuntimeLlmConfigInput,
+} from './providers.ts';
 export type { LlmClient, LlmMessage, LlmMode, LlmRequest, LlmResult, LlmStreamEvent, LlmUsage } from './types.ts';

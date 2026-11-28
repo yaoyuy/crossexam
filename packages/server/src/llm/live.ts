@@ -10,6 +10,7 @@
  */
 
 import { CASSETTE_VERSION, digestFor, writeCassette } from './cassette.ts';
+import { allowsKeylessEndpoint, getRuntimeLlmConfig } from './providers.ts';
 import { EMPTY_USAGE, LlmError } from './types.ts';
 import type { CassetteEntry } from './cassette.ts';
 import type { LlmClient, LlmMode, LlmRequest, LlmResult, LlmStreamEvent, LlmUsage } from './types.ts';
@@ -60,13 +61,15 @@ export interface LiveConfig {
  * 复现指南里就是靠这条报错指引评委去补 .env 的。
  */
 export function resolveLiveConfig(opts: LiveOptions = {}): LiveConfig {
-  const baseUrl = (opts.baseUrl ?? process.env['LLM_BASE_URL'] ?? '').trim();
-  const apiKey = (opts.apiKey ?? process.env['LLM_API_KEY'] ?? '').trim();
-  const model = (opts.model ?? process.env['LLM_MODEL'] ?? '').trim();
+  const runtime = getRuntimeLlmConfig();
+  const baseUrl = (opts.baseUrl ?? runtime?.baseUrl ?? process.env['LLM_BASE_URL'] ?? '').trim();
+  const apiKey = (opts.apiKey ?? runtime?.apiKey ?? process.env['LLM_API_KEY'] ?? '').trim();
+  const model = (opts.model ?? runtime?.model ?? process.env['LLM_MODEL'] ?? '').trim();
+  const keyless = allowsKeylessEndpoint(baseUrl, runtime?.providerId);
 
   const missing: string[] = [];
   if (baseUrl === '') missing.push('LLM_BASE_URL');
-  if (apiKey === '') missing.push('LLM_API_KEY');
+  if (apiKey === '' && !keyless) missing.push('LLM_API_KEY');
   if (model === '') missing.push('LLM_MODEL');
 
   if (missing.length > 0) {
@@ -118,9 +121,11 @@ export async function listLiveModels(opts: LiveOptions = {}): Promise<LiveModelL
   const doFetch = opts.fetchImpl ?? fetch;
   const url = config.baseUrl.replace(/\/+$/, '') + '/models';
   try {
+    const headers: Record<string, string> = { accept: 'application/json' };
+    if (config.apiKey !== '') headers['authorization'] = 'Bearer ' + config.apiKey;
     const res = await doFetch(url, {
       method: 'GET',
-      headers: { authorization: 'Bearer ' + config.apiKey, accept: 'application/json' },
+      headers,
       signal: AbortSignal.timeout(LIST_TIMEOUT_MS),
     });
     if (!res.ok) {
@@ -390,12 +395,11 @@ export function createLiveClient(opts: LiveOptions = {}): LlmClient {
 
       let res: Response;
       try {
+        const headers: Record<string, string> = { 'content-type': 'application/json' };
+        if (cfg.apiKey !== '') headers['authorization'] = 'Bearer ' + cfg.apiKey;
         res = await doFetch(endpointOf(cfg.baseUrl), {
           method: 'POST',
-          headers: {
-            'content-type': 'application/json',
-            authorization: 'Bearer ' + cfg.apiKey,
-          },
+          headers,
           body: payload,
           signal: controller.signal,
         });
