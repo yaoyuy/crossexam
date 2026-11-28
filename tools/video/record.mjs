@@ -1,16 +1,16 @@
-// 逐段录屏：每一段独立抓帧，帧与相对时间戳落到 .tmp/video/frames/<beat>/
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+// 逐段录屏（b1–b5）：每一段独立抓帧，帧与相对时间戳落到 .tmp/video/frames/<beat>/
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { launch, setup, goto, evaluate, shot, sleep } from './cdp.mjs';
 import { startCapture } from './cap.mjs';
-import { VIDEO_TMP, click, waitFor } from './lib.mjs';
+import { VIDEO_TMP } from './lib.mjs';
 
-const APP = 'http://127.0.0.1:8801/';
+const APP = process.env['VIDEO_APP_URL'] || 'http://127.0.0.1:8798/';
 const OUT = join(VIDEO_TMP, 'frames');
 
 export async function smoothScroll(page, y, ms = 900) {
   await evaluate(page, `(async () => {
-    const from = window.scrollY, to = ${y}, lo = 0, hi = 1e9;
+    const from = window.scrollY, to = ${y};
     const max = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
     const t0 = performance.now();
     await new Promise((done) => {
@@ -25,35 +25,25 @@ export async function smoothScroll(page, y, ms = 900) {
   })()`);
 }
 
-const topOf = (sel) => `(() => {
-  const el = document.querySelector(${JSON.stringify(sel)});
-  if (!el) return null;
-  const r = el.getBoundingClientRect();
-  return Math.round(window.scrollY + r.top);
-})()`;
-
-export async function scrollToSel(page, sel, offset = -120, ms = 900) {
-  const y = await evaluate(page, topOf(sel));
-  if (y === null) throw new Error('找不到要滚到的元素：' + sel);
-  await smoothScroll(page, Math.max(0, y + offset), ms);
-}
-
-export async function scrollToText(page, needle, offset = -140, ms = 900) {
-  const y = await evaluate(page, `(() => {
-    const hook = 'recscroll';
-    document.querySelectorAll('[data-rec-scroll]').forEach((n) => n.removeAttribute('data-rec-scroll'));
-    const nodes = [...document.querySelectorAll('section, article, div')];
-    const hit = nodes.find((n) => {
-      const t = (n.innerText || '').trim();
-      return t.includes(${JSON.stringify(needle)}) && t.length < 700;
+/** 既支持 window 滚动，也支持 Apple HIG 主工作台内部可滚动容器 */
+async function scrollMain(page, deltaY, ms = 900) {
+  await evaluate(page, `(async () => {
+    const scroller = [...document.querySelectorAll('main, [data-shot=col-boards], [data-shot=col-material]')]
+      .find((el) => el.scrollHeight > el.clientHeight + 40) || document.scrollingElement || document.documentElement;
+    const from = scroller.scrollTop;
+    const max = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
+    const to = Math.max(0, Math.min(max, from + (${deltaY})));
+    const t0 = performance.now();
+    await new Promise((done) => {
+      const step = (now) => {
+        const k = Math.min(1, (now - t0) / ${ms});
+        const e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+        scroller.scrollTop = from + (to - from) * e;
+        if (k < 1) requestAnimationFrame(step); else done();
+      };
+      requestAnimationFrame(step);
     });
-    if (!hit) return null;
-    hit.setAttribute('data-rec-scroll', '1');
-    const r = hit.getBoundingClientRect();
-    return Math.round(window.scrollY + r.top);
   })()`);
-  if (y === null) throw new Error('找不到含文字的区块：' + needle);
-  await smoothScroll(page, Math.max(0, y + offset), ms);
 }
 
 export async function hover(page, sel) {
@@ -62,6 +52,7 @@ export async function hover(page, sel) {
     if (!el) return null;
     el.scrollIntoView({ block: 'nearest' });
     const r = el.getBoundingClientRect();
+    if (r.width === 0 || r.height === 0) return null;
     return { x: Math.round(r.left + Math.min(r.width / 2, 220)), y: Math.round(r.top + Math.min(r.height / 2, 120)) };
   })()`);
   if (!box) throw new Error('找不到要悬停的元素：' + sel);
@@ -74,16 +65,15 @@ export async function clickAt(page, sel) {
   await page.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: box.x, y: box.y, button: 'left', clickCount: 1 });
   await sleep(70);
   await page.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: box.x, y: box.y, button: 'left', clickCount: 1 });
-  await sleep(160);
+  await sleep(200);
 }
 
-/** 按可见文字找可点元素：先选中，再点它的中心 */
 export async function clickText(page, scopeSel, needle) {
   const box = await evaluate(page, `(() => {
     const nodes = [...document.querySelectorAll(${JSON.stringify(scopeSel)})];
     const hit = nodes
       .filter((n) => (n.innerText || '').trim() === ${JSON.stringify(needle)})
-      .concat(nodes.filter((n) => (n.innerText || '').includes(${JSON.stringify(needle)}) && (n.innerText || '').length < 120))
+      .concat(nodes.filter((n) => (n.innerText || '').includes(${JSON.stringify(needle)}) && (n.innerText || '').length < 140))
       .find((n) => n.getBoundingClientRect().height > 0);
     if (!hit) return null;
     hit.scrollIntoView({ block: 'nearest' });
@@ -92,151 +82,206 @@ export async function clickText(page, scopeSel, needle) {
   })()`);
   if (!box) throw new Error('找不到含文字的节点：' + needle);
   await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: box.x, y: box.y, buttons: 0 });
-  await sleep(120);
+  await sleep(100);
   await page.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: box.x, y: box.y, button: 'left', clickCount: 1 });
   await sleep(70);
   await page.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: box.x, y: box.y, button: 'left', clickCount: 1 });
-  await sleep(200);
+  await sleep(220);
 }
 
+async function typeInto(page, sel, text) {
+  await evaluate(page, `(() => {
+    const el = document.querySelector(${JSON.stringify(sel)});
+    if (!el) return false;
+    el.focus();
+    const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')?.set;
+    if (setter) setter.call(el, ${JSON.stringify(text)});
+    else el.value = ${JSON.stringify(text)};
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    return true;
+  })()`);
+}
 
-const tryScrollTo = async (page, sel, offset = -140, ms = 1000) => {
-  try { await scrollToSel(page, sel, offset, ms); } catch (err) { console.log('  跳过滚动：' + sel); }
+const tryClick = async (page, sel) => {
+  try { await clickAt(page, sel); return true; } catch { return false; }
 };
-const tryScrollToText = async (page, needle, offset = -200, ms = 1000) => {
-  try { await scrollToText(page, needle, offset, ms); } catch (err) { console.log('  跳过滚动（文字）：' + needle); }
+const tryHover = async (page, sel) => {
+  try { await hover(page, sel); return true; } catch { return false; }
 };
+const tryClickText = async (page, scope, needle) => {
+  try { await clickText(page, scope, needle); return true; } catch { return false; }
+};
+
 const beats = {
+  // 一 · 开场与 Apple HIG 工作台 + ⌘K 秒搜 160 岗位 + 非模态右侧 Inspector
   async b1(page) {
     if (await evaluate(page, 'Boolean(document.querySelector("[data-shot=wizard]"))')) {
-      await sleep(3500);
-      try { await clickAt(page, '[data-shot=wizard-next]'); await sleep(2200); await clickAt(page, '[data-shot=wizard-next]'); await sleep(2200); } catch {}
-      try { await clickAt(page, '[data-shot=wizard-skip]'); } catch {}
-      await sleep(1500);
-    }
-    try { await hover(page, '[data-shot=home-hero]'); } catch {}
-    await sleep(2200);
-    await tryScrollTo(page, '[data-shot=home-hero]', -60, 1000);
-    await sleep(2600);
-    await tryScrollTo(page, '[data-shot=home-card-intake]', -420, 1300);
-    await sleep(2400);
-    for (const id of ['intake', 'interview', 'report']) {
-      try { await hover(page, '[data-shot=home-card-' + id + ']'); } catch {}
       await sleep(1200);
+      await tryClick(page, '[data-shot=wizard-skip]');
+      await sleep(900);
     }
-    await tryScrollTo(page, '[data-shot=home-latest]', -240, 1200);
-    await sleep(2400);
-    await smoothScroll(page, 0, 1100);
-    await sleep(1800);
-    try { await hover(page, '[data-shot=nav-intake]'); } catch {}
-    await sleep(1800);
-  },
-  async b2(page) {
-    await clickAt(page, '[data-shot=nav-intake]');
-    await sleep(2000);
-    await clickAt(page, '[data-shot=use-demo]');
+    await tryHover(page, '[data-shot=home-status]');
+    await sleep(2800);
+    await tryHover(page, '[data-shot=home-quick-start]');
     await sleep(2600);
-    await tryScrollTo(page, '[data-shot=resume]', -180, 1200);
-    await sleep(2600);
-    await tryScrollTo(page, '[data-shot=intake-templates]', -200, 1200);
+    // 打开 ⌘K 命令面板并检索「后端」
+    if (await tryClick(page, '[data-shot=topbar-command]')) {
+      await sleep(900);
+      await typeInto(page, '[data-shot=command-input]', '后端');
+      await sleep(3200);
+      await page.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+      await page.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+      await sleep(700);
+    }
+    // 进入 160 岗位与剧本库，点选岗位滑出右侧非模态 Inspector 抽屉
+    await tryClick(page, '[data-tool-nav=playbooks]');
     await sleep(2200);
-    try { await hover(page, '[data-shot=tpl-industry-计算机软件]'); } catch {}
-    await sleep(1400);
-    try { await clickAt(page, '[data-shot=tpl-industry-计算机软件]'); } catch {}
-    await sleep(2400);
-    await tryScrollTo(page, '[data-shot=role-tech]', -260, 1200);
-    await sleep(2400);
-    try { await hover(page, '[data-shot=difficulty-normal]'); } catch {}
-    await sleep(1400);
-    await clickAt(page, '[data-shot=pace-slow]');
+    await tryHover(page, '[data-shot=catalog-industry-bar]');
     await sleep(1600);
-    await tryScrollTo(page, '[data-shot=run]', -320, 1200);
-    await sleep(2200);
-    try { await hover(page, '[data-shot=run]'); } catch {}
-    await sleep(2400);
+    // 点击第一张岗位卡片打开右侧 Inspector
+    await evaluate(page, `(() => {
+      const btn = [...document.querySelectorAll('main button')]
+        .find((b) => /后端|工程师|架构|算法|前端|产品/.test(b.innerText || '') && b.getBoundingClientRect().height > 36);
+      if (btn) btn.click();
+    })()`);
+    await sleep(2600);
+    await tryHover(page, '[data-shot=catalog-inspector]');
+    await sleep(3000);
   },
+
+  // 二 · 投料台一键示例 → 慢放质询沙盘 → 三位面试官并发追问与原文双锚点
+  async b2(page) {
+    await tryClick(page, '[data-shot=nav-intake]');
+    await sleep(1600);
+    await tryClick(page, '[data-shot=use-demo]');
+    await sleep(2400);
+    await tryClick(page, '[data-shot=pace-slow]');
+    await sleep(1400);
+    await tryClick(page, '[data-shot=run]');
+    await sleep(3800);
+    await tryHover(page, '[data-shot=claims]');
+    await sleep(2800);
+    // 点击引文按钮高亮右栏简历原文锚点
+    if (!(await tryClickText(page, '[data-shot=claims] article button', '首屏加载从 2.4s 降到 0.8s'))) {
+      await tryClick(page, '[data-shot=claims] article button');
+    }
+    await sleep(3200);
+    await scrollMain(page, 380, 1200);
+    await sleep(2800);
+    await tryClickText(page, '[data-shot=claims] article button', 'QPS 从 800 提升');
+    await sleep(2600);
+  },
+
+  // 三 · 离散三维 Rubric 判定 + 改写建议 + factGuard 防偷换护栏面板
   async b3(page) {
-    await clickAt(page, '[data-shot=run]');
+    await scrollMain(page, 420, 1100);
     await sleep(3000);
-    await tryScrollTo(page, '[data-shot=claims]', -140, 1000);
-    await sleep(3200);
-    try { await hover(page, '[data-shot=claims] article'); } catch {}
-    await sleep(1800);
-    try { await clickText(page, '[data-shot=claims] article button', '首屏加载从 2.4s 降到 0.8s'); } catch (e) { console.log('quote click skipped'); }
+    await scrollMain(page, 480, 1100);
+    await sleep(3000);
+    await tryHover(page, '[data-shot=requirements]');
+    await sleep(2400);
+    await tryHover(page, '[data-shot=counters]');
+    await sleep(2400);
+    // 切到「简历体检与防偷换」工作台展示 factGuard 面板
+    await tryClick(page, '[data-tool-nav=resume-scanner]');
     await sleep(2200);
-    await tryScrollTo(page, '[data-shot=resume]', -160, 1200);
-    await sleep(3200);
-    await tryScrollTo(page, '[data-shot=claims]', -140, 1200);
+    await tryClickText(page, 'main button', '示例');
+    await sleep(2200);
+    await tryHover(page, '[data-shot=fact-guard-panel]');
     await sleep(2600);
-    try { await clickText(page, '[data-shot=claims] article button', 'QPS 从 800 提升'); } catch {}
-    await sleep(2600);
+    await scrollMain(page, 420, 1200);
+    await sleep(3000);
   },
+
+  // 四 · JD 黑话排雷雷达 + 目标公司与批量 JD / DAG 看板
   async b4(page) {
-    await tryScrollTo(page, '[data-shot=claims]', -140, 1100);
-    await sleep(2400);
-    await tryScrollToText(page, '主导订单系统重构', -220, 1100);
-    await sleep(2800);
-    await tryScrollToText(page, '证据缺失', -240, 1100);
-    await sleep(3200);
-    await tryScrollToText(page, '被锚定机制拦下', -260, 1200);
-    await sleep(3400);
-    await tryScrollTo(page, '[data-shot=requirements]', -200, 1200);
-    await sleep(3000);
-    try { await hover(page, '[data-shot=requirements] article'); } catch {}
+    await tryClick(page, '[data-tool-nav=jd-radar]');
     await sleep(2200);
-    await tryScrollToText(page, '轮到你了', -160, 1200);
-    await sleep(3400);
-    try { await hover(page, '[data-shot^=counter-]'); } catch {}
-    await sleep(2400);
-  },
-  async b5(page) {
-    await tryScrollTo(page, '[data-shot=contracts]', -150, 1000);
-    await sleep(2400);
-    try { await clickText(page, '[data-shot=contracts] button', '展开'); } catch {}
-    await sleep(2600);
-    try { await hover(page, '[data-shot=contracts]'); } catch {}
+    await tryClickText(page, 'main button', '示例');
     await sleep(2000);
-    await clickAt(page, '[data-shot=nav-report]');
-    await sleep(2000);
-    await tryScrollTo(page, '[data-shot=report-page]', -140, 1200);
+    await tryHover(page, '[data-shot=jd-risk-panel]');
     await sleep(2800);
-    await tryScrollTo(page, '[data-shot=report-growth]', -240, 1200);
-    await sleep(3000);
+    await scrollMain(page, 420, 1200);
+    await sleep(2800);
+    // 切到目标公司与批量 JD 看板（DAG 落后提醒）
+    await tryClick(page, '[data-tool-nav=company-board]');
+    await sleep(2400);
+    await tryHover(page, '[data-shot=company-board-page]');
+    await sleep(2800);
+    await scrollMain(page, 360, 1200);
+    await sleep(2800);
   },
-};/** 补足到旁白长度：在当前位置做很慢的小幅往返，画面不会僵住 */
+
+  // 五 · 错题本与薄弱闯关 + 报告页顶栏唯一导出 Popover
+  async b5(page) {
+    await tryClick(page, '[data-tool-nav=weakness-book]');
+    await sleep(2200);
+    await tryHover(page, '[data-shot=weakness-book-page]');
+    await sleep(2600);
+    await scrollMain(page, 340, 1200);
+    await sleep(2600);
+    // 切回报告页并打开顶栏唯一导出 Popover
+    await tryClick(page, '[data-shot=nav-report]');
+    await sleep(2200);
+    await tryHover(page, '[data-shot=report-page]');
+    await sleep(2200);
+    await tryClick(page, '[data-shot=topbar-export-trigger]');
+    await sleep(2200);
+    await tryHover(page, '[data-shot=report-docx]');
+    await sleep(2000);
+    await tryHover(page, '[data-shot=ledger-xlsx]');
+    await sleep(2000);
+    await tryHover(page, '[data-shot=bundle-html]');
+    await sleep(2200);
+  },
+};
+
+/** 补足到旁白长度：在主区域做很慢的小幅往返，画面保持自然流动 */
 async function fill(page, targetMs, t0) {
   let dir = 1;
   let guard = 0;
   while (Date.now() - t0 < targetMs - 600 && guard < 40) {
-    const y = await evaluate(page, 'window.scrollY');
-    await smoothScroll(page, Math.max(0, y + 70 * dir), 2400);
+    await scrollMain(page, 120 * dir, 2200);
     dir = -dir;
     guard += 1;
     await sleep(250);
   }
 }
 
-const TARGET = { b1: 46200, b2: 38600, b3: 31200, b4: 46700, b5: 22600 };
+const DEFAULT_TARGET = { b1: 42000, b2: 40000, b3: 40000, b4: 40000, b5: 38000 };
+
+function targetMsFor(id) {
+  const cueFile = join(VIDEO_TMP, 'captions', id + '.cues.json');
+  if (existsSync(cueFile)) {
+    try {
+      const data = JSON.parse(readFileSync(cueFile, 'utf8'));
+      if (typeof data.audioDur === 'number' && data.audioDur > 5) {
+        return Math.round((data.audioDur + 0.8) * 1000);
+      }
+    } catch { /* fallback */ }
+  }
+  return DEFAULT_TARGET[id] || 38000;
+}
+
 const which = process.argv.slice(2);
-// 每次整轮录屏都用干净的 profile：向导、主题、上次会话都不会残留
+const targets = which.length > 0 ? which : ['b1', 'b2', 'b3', 'b4', 'b5'];
 const PROFILE = join(VIDEO_TMP, 'prof-' + Date.now());
 const page = await launch({ port: 9340, profile: PROFILE });
 try {
   await setup(page);
-  await goto(page, APP, 1500);
-  const run = async (id) => {
-    const dir = OUT + '/' + id;
+  await goto(page, APP, 1800);
+  for (const id of targets) {
+    const dir = join(OUT, id);
     rmSync(dir, { recursive: true, force: true });
     mkdirSync(dir, { recursive: true });
     const cast = await startCapture(page, dir, { quality: 90 });
     const t0 = Date.now();
     await beats[id](page);
-    if (TARGET[id]) await fill(page, TARGET[id], t0);
+    await fill(page, targetMsFor(id), t0);
     const frames = await cast.stop();
-    writeFileSync(dir + '/meta.json', JSON.stringify({ beat: id, frames }, null, 1));
+    writeFileSync(join(dir, 'meta.json'), JSON.stringify({ beat: id, frames }, null, 1));
     console.log(id, 'frames=' + frames.length, 'span=' + Math.round(frames[frames.length - 1].t) + 'ms');
-  };
-  for (const id of which) await run(id);
+  }
   await shot(page, join(VIDEO_TMP, 'last.png'));
 } finally {
   page.close();

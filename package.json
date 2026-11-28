@@ -41,7 +41,8 @@
     "accept:api": "node tools/accept/api-matrix.mjs",
     "accept:report": "node tools/accept/report-check.mjs",
     "accept:live": "node tools/accept/live-accept.mjs",
-    "eval": "node tools/eval/run-eval.mjs"
+    "eval": "node tools/eval/run-eval.mjs",
+    "video:build": "node tools/video/run-all.mjs"
   },
   "devDependencies": {
     "@types/node": "^24.19.2",

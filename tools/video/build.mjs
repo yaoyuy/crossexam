@@ -103,7 +103,7 @@ for (const beat of BEATS) {
       '-c:a', 'aac', '-b:a', '192k', '-ar', '48000',
       '-movflags', '+faststart',
       out,
-    ], { stdio: ['ignore', 'pipe', 'pipe'] });
+    ], { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'] });
   } catch (err) {
     // ffmpeg 的真实报错在 stderr 里，必须打出来，否则只能看到 node 的调用栈
     console.log(beat.id, 'ffmpeg 失败：', String(err.stderr ?? '').slice(-1200));

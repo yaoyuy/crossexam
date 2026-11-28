@@ -18,12 +18,12 @@ const out = join(OUT_DIR, 'crossexam-demo.mp4');
 
 execFileSync(FFMPEG, [
   '-y', '-hide_banner', '-loglevel', 'error',
-  '-f', 'concat', '-safe', '0', '-i', listFile,
+  '-f', 'concat', '-safe', '0', '-i', 'final-list.txt',
   '-vf', 'fade=t=in:st=0:d=0.6,fade=t=out:st=' + fadeOut + ':d=0.9',
   '-c:v', 'libx264', '-preset', 'slow', '-crf', '20', '-g', '60', '-pix_fmt', 'yuv420p',
   '-c:a', 'aac', '-b:a', '192k', '-ar', '48000',
   '-movflags', '+faststart',
   out,
-], { stdio: 'inherit' });
+], { cwd: VIDEO_TMP, stdio: 'inherit' });
 
 console.log('总片', out, (statSync(out).size / 1048576).toFixed(1) + ' MB', '时长约', (total / 60).toFixed(2) + ' 分钟');
