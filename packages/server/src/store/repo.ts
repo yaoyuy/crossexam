@@ -1145,4 +1145,52 @@ export function saveFavorites(
   return { ...normalized, updatedAt: at };
 }
 
+/* ------------------------------------------------------- 通用 KV 持久化（v12） */
+
+export interface KvRecord<T> {
+  value: T;
+  updatedAt: string | null;
+}
+
+interface UserKvDbRow {
+  namespace: string;
+  key: string;
+  payload: string;
+  updated_at: string;
+}
+
+/** 读取通用 KV 持久化载荷；记录缺失或 JSON 损坏时安全回退至 fallback。 */
+export function getKvValue<T>(db: Db, namespace: string, key: string, fallback: T): KvRecord<T> {
+  const row = db
+    .prepare('SELECT namespace, key, payload, updated_at FROM user_kv_store WHERE namespace = ? AND key = ?')
+    .get(namespace, key) as UserKvDbRow | undefined;
+  if (row === undefined) {
+    return { value: fallback, updatedAt: null };
+  }
+  try {
+    const parsed = JSON.parse(row.payload) as T;
+    if (parsed === undefined || parsed === null) {
+      return { value: fallback, updatedAt: row.updated_at };
+    }
+    return { value: parsed, updatedAt: row.updated_at };
+  } catch {
+    return { value: fallback, updatedAt: row.updated_at };
+  }
+}
+
+/** 幂等写入通用 KV 持久化载荷（按 (namespace, key) 覆盖更新）。 */
+export function setKvValue<T>(
+  db: Db,
+  namespace: string,
+  key: string,
+  payload: T,
+  at: string = nowIso(),
+): KvRecord<T> {
+  db.prepare(
+    'INSERT INTO user_kv_store (namespace, key, payload, updated_at) VALUES (?, ?, ?, ?)' +
+      ' ON CONFLICT(namespace, key) DO UPDATE SET payload = excluded.payload, updated_at = excluded.updated_at',
+  ).run(namespace, key, JSON.stringify(payload), at);
+  return { value: payload, updatedAt: at };
+}
+
 

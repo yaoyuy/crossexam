@@ -31,7 +31,7 @@
 
 import type { Db } from './db.ts';
 
-export const SCHEMA_VERSION = 11;
+export const SCHEMA_VERSION = 12;
 
 /**
  * 会话表的建表语句。表名做成参数是给 v10 迁移用的：
@@ -343,6 +343,20 @@ const USER_FAVORITES_TABLE =
   '  updated_at TEXT NOT NULL' +
   ')';
 
+/**
+ * 通用工作台键值持久化表（v12）：按 (namespace, key) 存放结构化 JSON 状态，
+ * 服务于目标公司/岗位看板（workspace/companies）、错题本（workspace/weaknesses）
+ * 与用户自定义题库（workspace/custom-bank）等增量扩展模块。
+ */
+const USER_KV_STORE_TABLE =
+  'CREATE TABLE IF NOT EXISTS user_kv_store (' +
+  '  namespace TEXT NOT NULL,' +
+  '  key TEXT NOT NULL,' +
+  '  payload TEXT NOT NULL,' +
+  '  updated_at TEXT NOT NULL,' +
+  '  PRIMARY KEY (namespace, key)' +
+  ')';
+
 const JD_INDEX = 'CREATE INDEX IF NOT EXISTS jd_by_session ON jd(session_id, ordinal)';
 const REQUIREMENT_INDEX = 'CREATE INDEX IF NOT EXISTS requirement_by_session ON requirement(session_id, ordinal)';
 
@@ -373,6 +387,7 @@ function schemaStatements(options: { probeTurnUnique: boolean }): readonly strin
     SUPPLEMENT_TABLE,
     COUNTER_TABLE,
     USER_FAVORITES_TABLE,
+    USER_KV_STORE_TABLE,
   ];
 }
 
@@ -609,6 +624,13 @@ function migrateV11(db: Db): void {
   rebuild(db, () => db.exec(USER_FAVORITES_TABLE), 11);
 }
 
+/**
+ * v11 → v12：新增通用键值持久化表 user_kv_store。
+ */
+function migrateV12(db: Db): void {
+  rebuild(db, () => db.exec(USER_KV_STORE_TABLE), 12);
+}
+
 /** 版本号 → 升级动作。只写「从上一版升上来」的那一步，不写全量建表。 */
 const MIGRATIONS: Record<number, (db: Db) => void> = {
   2: migrateV2,
@@ -621,6 +643,7 @@ const MIGRATIONS: Record<number, (db: Db) => void> = {
   9: migrateV9,
   10: migrateV10,
   11: migrateV11,
+  12: migrateV12,
 };
 
 export class SchemaVersionError extends Error {

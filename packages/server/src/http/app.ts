@@ -10,6 +10,11 @@
  *      这正是"过程可复现"这个评分维度要的东西。
  */
 
+import { execFile } from 'node:child_process';
+import { existsSync, statSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 import { Hono } from 'hono';
 import type { Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
@@ -104,6 +109,7 @@ import {
   deleteSession,
   getFavorites,
   getInterviewer,
+  getKvValue,
   getSession,
   insertJds,
   insertSession,
@@ -113,6 +119,8 @@ import {
   llmStats,
   saveFavorites,
   saveInterviewer,
+  setKvValue,
+  withTransaction,
 } from '../store/index.ts';
 import type { Db, InterviewerRow } from '../store/index.ts';
 import { runSession } from '../orchestrator/run.ts';
@@ -197,6 +205,39 @@ export interface AppOptions {
    * 同一份库里可以既有回放跑过的老会话、又有联网跑的新会话，重跑谁的都按它自己记的模式来。
    */
   clientFactory?: (mode: LlmMode, model: string) => LlmClient;
+  /** 工程评测脚本路径（默认指向仓库根目录下 tools/eval/run-eval.mjs），测试可注入覆盖 */
+  evalScriptPath?: string;
+}
+
+const execFileAsync = promisify(execFile);
+const DEFAULT_EVAL_SCRIPT_PATH = resolve(
+  dirname(fileURLToPath(import.meta.url)),
+  '../../../../tools/eval/run-eval.mjs',
+);
+const EVAL_CACHE_TTL_MS = 5 * 60 * 1000;
+const WORKSPACE_NAMESPACE = 'workspace';
+
+type WorkspacePayload = Record<string, unknown>;
+
+const DEFAULT_COMPANIES_STATE: WorkspacePayload = {
+  companies: [],
+  branches: [],
+  activeCompanyId: null,
+};
+
+const DEFAULT_WEAKNESSES_STATE: WorkspacePayload = {
+  items: [],
+};
+
+const DEFAULT_CUSTOM_BANK_STATE: WorkspacePayload = {
+  items: [],
+  roles: [],
+  scripts: [],
+};
+
+function stripUpdatedAt(record: WorkspacePayload): WorkspacePayload {
+  const { updatedAt: _ignored, ...rest } = record;
+  return rest;
 }
 
 function textField(value: unknown): string {
@@ -817,6 +858,58 @@ export function createApp(opts: AppOptions): Hono {
     scripts: z.array(favoriteScriptSchema),
   });
 
+  const workspaceCompaniesSchema = z
+    .object({
+      companies: z.array(z.unknown()).optional(),
+      branches: z.array(z.unknown()).optional(),
+      nodes: z.array(z.unknown()).optional(),
+      edges: z.array(z.unknown()).optional(),
+      activeCompanyId: z.string().nullable().optional(),
+    })
+    .passthrough();
+
+  const workspaceWeaknessesSchema = z
+    .object({
+      items: z.array(z.unknown()).optional(),
+      weaknesses: z.array(z.unknown()).optional(),
+    })
+    .passthrough();
+
+  const workspaceCustomBankSchema = z
+    .object({
+      items: z.array(z.unknown()).optional(),
+      roles: z.array(z.unknown()).optional(),
+      scripts: z.array(z.unknown()).optional(),
+    })
+    .passthrough();
+
+  const backupRestoreSchema = z
+    .object({
+      version: z.number().int().positive().optional(),
+      exportedAt: z.string().optional(),
+      favorites: favoritesPayloadSchema.optional(),
+      companies: workspaceCompaniesSchema.optional(),
+      weaknesses: workspaceWeaknessesSchema.optional(),
+      customBank: workspaceCustomBankSchema.optional(),
+    })
+    .refine(
+      (data) =>
+        data.favorites !== undefined ||
+        data.companies !== undefined ||
+        data.weaknesses !== undefined ||
+        data.customBank !== undefined,
+      {
+        message: '备份快照至少需要包含 favorites、companies、weaknesses 或 customBank 之一。',
+      },
+    );
+
+  const evalScriptPath = opts.evalScriptPath ?? DEFAULT_EVAL_SCRIPT_PATH;
+  let evalCache: {
+    mtimeMs: number;
+    expiresAt: number;
+    payload: Record<string, unknown>;
+  } | null = null;
+
   app.get('/api/catalog/index', (c) => c.json(getCatalogIndex()));
 
   app.get('/api/catalog/industries/:industryId', (c) => {
@@ -863,9 +956,99 @@ export function createApp(opts: AppOptions): Hono {
     return c.json(saved);
   });
 
+  app.get('/api/workspace/companies', (c) => {
+    const record = getKvValue<WorkspacePayload>(db, WORKSPACE_NAMESPACE, 'companies', DEFAULT_COMPANIES_STATE);
+    return c.json({ ...record.value, updatedAt: record.updatedAt });
+  });
+
+  app.put('/api/workspace/companies', async (c) => {
+    let rawBody: unknown;
+    try {
+      rawBody = await c.req.json();
+    } catch {
+      return c.json({ error: '请求体必须是合法 JSON。' }, 400);
+    }
+    const parsed = workspaceCompaniesSchema.safeParse(rawBody);
+    if (!parsed.success) {
+      return c.json(
+        {
+          error: '公司与岗位看板数据格式不正确。',
+          issues: parsed.error.issues.map((issue) => ({
+            path: issue.path.join('.'),
+            message: issue.message,
+          })),
+        },
+        400,
+      );
+    }
+    const saved = setKvValue(db, WORKSPACE_NAMESPACE, 'companies', stripUpdatedAt(parsed.data));
+    return c.json({ ...saved.value, updatedAt: saved.updatedAt });
+  });
+
+  app.get('/api/workspace/weaknesses', (c) => {
+    const record = getKvValue<WorkspacePayload>(db, WORKSPACE_NAMESPACE, 'weaknesses', DEFAULT_WEAKNESSES_STATE);
+    return c.json({ ...record.value, updatedAt: record.updatedAt });
+  });
+
+  app.put('/api/workspace/weaknesses', async (c) => {
+    let rawBody: unknown;
+    try {
+      rawBody = await c.req.json();
+    } catch {
+      return c.json({ error: '请求体必须是合法 JSON。' }, 400);
+    }
+    const parsed = workspaceWeaknessesSchema.safeParse(rawBody);
+    if (!parsed.success) {
+      return c.json(
+        {
+          error: '错题本与薄弱主张数据格式不正确。',
+          issues: parsed.error.issues.map((issue) => ({
+            path: issue.path.join('.'),
+            message: issue.message,
+          })),
+        },
+        400,
+      );
+    }
+    const saved = setKvValue(db, WORKSPACE_NAMESPACE, 'weaknesses', stripUpdatedAt(parsed.data));
+    return c.json({ ...saved.value, updatedAt: saved.updatedAt });
+  });
+
+  app.get('/api/workspace/custom-bank', (c) => {
+    const record = getKvValue<WorkspacePayload>(db, WORKSPACE_NAMESPACE, 'custom-bank', DEFAULT_CUSTOM_BANK_STATE);
+    return c.json({ ...record.value, updatedAt: record.updatedAt });
+  });
+
+  app.put('/api/workspace/custom-bank', async (c) => {
+    let rawBody: unknown;
+    try {
+      rawBody = await c.req.json();
+    } catch {
+      return c.json({ error: '请求体必须是合法 JSON。' }, 400);
+    }
+    const parsed = workspaceCustomBankSchema.safeParse(rawBody);
+    if (!parsed.success) {
+      return c.json(
+        {
+          error: '自定义题库数据格式不正确。',
+          issues: parsed.error.issues.map((issue) => ({
+            path: issue.path.join('.'),
+            message: issue.message,
+          })),
+        },
+        400,
+      );
+    }
+    const saved = setKvValue(db, WORKSPACE_NAMESPACE, 'custom-bank', stripUpdatedAt(parsed.data));
+    return c.json({ ...saved.value, updatedAt: saved.updatedAt });
+  });
+
   app.get('/api/backup/snapshot', (c) => {
     const limit = numberField(c.req.query('limit')) ?? 20;
     const favorites = getFavorites(db);
+    const companies = getKvValue<WorkspacePayload>(db, WORKSPACE_NAMESPACE, 'companies', DEFAULT_COMPANIES_STATE).value;
+    const weaknesses = getKvValue<WorkspacePayload>(db, WORKSPACE_NAMESPACE, 'weaknesses', DEFAULT_WEAKNESSES_STATE).value;
+    const customBank = getKvValue<WorkspacePayload>(db, WORKSPACE_NAMESPACE, 'custom-bank', DEFAULT_CUSTOM_BANK_STATE).value;
     const recentSessions = listSessions(db, limit).map((session) => ({
       id: session.id,
       jobTitle: session.jobTitle,
@@ -879,8 +1062,137 @@ export function createApp(opts: AppOptions): Hono {
       version: 1,
       exportedAt: new Date().toISOString(),
       favorites,
+      companies,
+      weaknesses,
+      customBank,
       recentSessions,
     });
+  });
+
+  app.post('/api/backup/restore', async (c) => {
+    let rawBody: unknown;
+    try {
+      rawBody = await c.req.json();
+    } catch {
+      return c.json({ error: '请求体必须是合法 JSON。' }, 400);
+    }
+    const parsed = backupRestoreSchema.safeParse(rawBody);
+    if (!parsed.success) {
+      return c.json(
+        {
+          error: '备份恢复数据格式不正确。',
+          issues: parsed.error.issues.map((issue) => ({
+            path: issue.path.join('.'),
+            message: issue.message,
+          })),
+        },
+        400,
+      );
+    }
+    const restoredAt = new Date().toISOString();
+    const data = parsed.data;
+    withTransaction(db, () => {
+      if (data.favorites !== undefined) {
+        saveFavorites(db, data.favorites, undefined, restoredAt);
+      }
+      if (data.companies !== undefined) {
+        setKvValue(db, WORKSPACE_NAMESPACE, 'companies', stripUpdatedAt(data.companies), restoredAt);
+      }
+      if (data.weaknesses !== undefined) {
+        setKvValue(db, WORKSPACE_NAMESPACE, 'weaknesses', stripUpdatedAt(data.weaknesses), restoredAt);
+      }
+      if (data.customBank !== undefined) {
+        setKvValue(db, WORKSPACE_NAMESPACE, 'custom-bank', stripUpdatedAt(data.customBank), restoredAt);
+      }
+    });
+    return c.json({
+      ok: true,
+      restoredAt,
+      restored: {
+        favorites: data.favorites !== undefined,
+        companies: data.companies !== undefined,
+        weaknesses: data.weaknesses !== undefined,
+        customBank: data.customBank !== undefined,
+      },
+      snapshot: {
+        favorites: getFavorites(db),
+        companies: getKvValue<WorkspacePayload>(db, WORKSPACE_NAMESPACE, 'companies', DEFAULT_COMPANIES_STATE).value,
+        weaknesses: getKvValue<WorkspacePayload>(db, WORKSPACE_NAMESPACE, 'weaknesses', DEFAULT_WEAKNESSES_STATE).value,
+        customBank: getKvValue<WorkspacePayload>(db, WORKSPACE_NAMESPACE, 'custom-bank', DEFAULT_CUSTOM_BANK_STATE).value,
+      },
+    });
+  });
+
+  app.get('/api/eval/summary', async (c) => {
+    const forceRefresh = c.req.query('refresh') === '1' || c.req.query('refresh') === 'true';
+    if (!existsSync(evalScriptPath)) {
+      return c.json({
+        ready: false,
+        cached: false,
+        generatedAt: new Date().toISOString(),
+        suites: [],
+        message: '评测脚本 tools/eval/run-eval.mjs 尚未就绪。',
+      });
+    }
+
+    let mtimeMs = 0;
+    try {
+      mtimeMs = statSync(evalScriptPath).mtimeMs;
+    } catch {
+      return c.json({
+        ready: false,
+        cached: false,
+        generatedAt: new Date().toISOString(),
+        suites: [],
+        message: '无法读取评测脚本状态。',
+      });
+    }
+
+    const now = Date.now();
+    if (!forceRefresh && evalCache !== null && evalCache.mtimeMs === mtimeMs && evalCache.expiresAt > now) {
+      return c.json({ ...evalCache.payload, cached: true });
+    }
+
+    try {
+      const { stdout } = await execFileAsync(process.execPath, [evalScriptPath, '--json'], {
+        timeout: 30_000,
+        maxBuffer: 4 * 1024 * 1024,
+        windowsHide: true,
+      });
+      const parsed = JSON.parse(stdout) as unknown;
+      if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        return c.json({
+          ready: false,
+          cached: false,
+          generatedAt: new Date().toISOString(),
+          suites: [],
+          error: '评测脚本输出不是合法的 JSON 对象。',
+        });
+      }
+      const record = parsed as Record<string, unknown>;
+      const payload: Record<string, unknown> = {
+        ...record,
+        ready: true,
+        cached: false,
+        generatedAt: typeof record['generatedAt'] === 'string' ? record['generatedAt'] : new Date().toISOString(),
+        suites: Array.isArray(record['suites']) ? record['suites'] : [],
+      };
+      evalCache = {
+        mtimeMs,
+        expiresAt: Date.now() + EVAL_CACHE_TTL_MS,
+        payload,
+      };
+      return c.json(payload);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      return c.json({
+        ready: false,
+        cached: false,
+        generatedAt: new Date().toISOString(),
+        suites: [],
+        error: '评测脚本执行失败：' + message,
+      });
+    }
   });
 
   app.post('/api/tools/jd-risk', async (c) => {
