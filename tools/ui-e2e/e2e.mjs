@@ -1309,6 +1309,44 @@ const popoverClosed = await waitFor(async () => {
 }, '顶栏导出 Popover 按 Esc 关闭', 8000);
 check('顶栏导出 Popover 可通过 Esc 正常关闭', popoverClosed === 'closed', popoverClosed);
 
+// ── 二期升级：目标公司看板与 DAG、薄弱项复盘、离线评测基准面板 ───────────────────
+await evalJs('window.location.hash = "#/tool/company-board"');
+const companyBoardReady = await waitFor(async () => {
+  const ok = await evalJs('document.querySelector("[data-shot=company-board-page]") !== null');
+  return ok === true ? 'ok' : '';
+}, '目标公司看板页面渲染', 15000);
+await evalJs('(() => { const bs = Array.from(document.querySelectorAll("[data-shot=company-board-page] button")); const demo = bs.find((b) => (b.textContent || "").indexOf("一键填入示例公司") >= 0); if (!demo) return "no-demo-btn"; demo.click(); return "ok"; })()');
+const companyDemoInfo = await waitFor(async () => {
+  const res = await evalJs('(() => { const el = document.querySelector("[data-shot=company-board-page]"); if (!el) return null; const t = el.innerText || ""; return { articles: el.querySelectorAll("article").length, hasDag: t.indexOf("分支总数") >= 0 && t.indexOf("落后") >= 0 }; })()');
+  return res !== null && res.articles >= 3 && res.hasDag === true ? JSON.stringify(res) : '';
+}, '示例公司导入后展示岗位卡片与 DAG 状态', 15000);
+const companyDemoParsed = JSON.parse(companyDemoInfo);
+check(
+  '访问 #/tool/company-board 正常渲染，示例导入后展示公司岗位卡片与 DAG 状态',
+  companyBoardReady === 'ok' && companyDemoParsed.articles >= 3 && companyDemoParsed.hasDag === true,
+  String(companyDemoParsed.articles) + ' 个岗位卡片 / DAG 落后追踪已展示',
+);
+
+await evalJs('window.location.hash = "#/tool/weakness-book"');
+const weaknessReady = await waitFor(async () => {
+  const ok = await evalJs('(() => { const el = document.querySelector("[data-shot=weakness-book-page]"); return el !== null && (el.innerText || "").trim().length > 0; })()');
+  return ok === true ? 'ok' : '';
+}, '薄弱项复盘页面渲染', 15000);
+check('访问 #/tool/weakness-book 正常渲染薄弱项复盘工作台', weaknessReady === 'ok', weaknessReady);
+
+await evalJs('window.location.hash = "#/tool/gate-lab"');
+await waitFor(async () => {
+  const ok = await evalJs('Array.from(document.querySelectorAll("button[role=radio]")).some((b) => (b.textContent || "").indexOf("离线评测基准") >= 0)');
+  return ok === true ? 'ok' : '';
+}, '闸门攻防实验室离线评测切换按钮渲染', 15000);
+await evalJs('(() => { const bs = Array.from(document.querySelectorAll("button[role=radio]")); const tab = bs.find((b) => (b.textContent || "").indexOf("离线评测基准") >= 0); if (!tab) return "no-tab"; tab.click(); return "ok"; })()');
+const evalPanelInfo = await waitFor(async () => {
+  const res = await evalJs('(() => { const el = document.querySelector("[data-shot=eval-benchmark-panel]"); if (!el) return null; const t = el.innerText || ""; return { ready: t.indexOf("黄金样例") >= 0 && t.indexOf("质量闸门") >= 0, snippet: t.slice(0, 60).replace(/\\s+/g, " ") }; })()');
+  return res !== null && res.ready === true ? JSON.stringify(res) : '';
+}, '离线评测基准面板渲染评测数据', 20000);
+const evalPanelParsed = JSON.parse(evalPanelInfo);
+check('访问 #/tool/gate-lab 切换到离线评测基准后正常渲染评测数据', evalPanelParsed.ready === true, evalPanelParsed.snippet);
+
 const problems = [];
 for (const e of events) {
   if (e.method === 'Runtime.exceptionThrown') problems.push('异常：' + JSON.stringify(e.params.exceptionDetails.text));
