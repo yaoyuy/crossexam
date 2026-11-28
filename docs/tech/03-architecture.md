@@ -59,25 +59,30 @@ D:\CZB
 │   │   ├── budget.ts      追问预算账本（不可变）
 │   │   ├── contract.ts    意图契约与确定性提示词渲染
 │   │   ├── schemas.ts     模型输出的 zod 契约与解析
+│   │   ├── catalog/       20 行业 × 8 岗位 = 160 岗位 × 1600 条三层话术（按行业 JSON 分片）
+│   │   ├── calibration.ts / discreteRubric.ts / jdRiskEngine.ts / factGuard.ts  四大 P0 规则引擎
+│   │   ├── companyBoard.ts / resumeDag.ts / weaknessBook.ts / bankCodec.ts      P1/P2 工具台内核
 │   │   └── util.ts        确定性 id、稳定序列化、哈希
 │   │
 │   ├── server/        编排与 IO
 │   │   ├── llm/           LLM 适配层：live / record / replay 三态 + 卡带 + 流式包装
+│   │   ├── catalog/       按需行业 JSON 分片加载器与 `/api/catalog/*` 路由
 │   │   ├── orchestrator/  九阶段：extract / jd-extract / jd-merge / jd-match /
 │   │   │                 probe / answer / verdict / suggest / counter + run 编排
-│   │   ├── store/         node:sqlite 建表、迁移与仓储
+│   │   ├── store/         node:sqlite v12 建表、迁移、收藏夹/看板/错题本与备份恢复
 │   │   ├── http/          Hono 路由 + SSE + 静态托管
 │   │   ├── pipeline.ts    编排 → 落库 → 视图 的一体化入口
 │   │   ├── report.ts      Markdown 报告渲染
 │   │   └── bin/serve.ts   服务入口
 │   │
 │   └── web/           Vite + React 19 + Tailwind v4
-│       ├── api.ts         HTTP 契约与 SSE 解析
+│       ├── api.ts / catalogClient.ts  HTTP 契约、SSE 解析与按需分片客户端
 │       ├── state.ts       事件流折叠成界面状态的纯函数
 │       ├── labels.ts      文案（与 shared 的漂移由测试看守）
-│       └── components/    苹果式暖白一体化六页工作台（右栏简历 / JD 分屏）
+│       └── components/    Apple HIG 暖白一体工作台（六页导航 + 五大求职工具台 + 非模态 Inspector）
 │
 ├── tools/
+│   ├── eval/          零依赖离线确定性评测基准（40 样例，4 大任务均 1.0000）
 │   ├── dsh-export/    DSH 会话日志 → Prompt 链快照（提交物 #2 的生成器）
 │   ├── smoke/         真进程冒烟（起服务、打接口、等 SSE 收尾）
 │   ├── ui-shots/      无头浏览器截图器，兼作控制台报错门禁
@@ -209,11 +214,11 @@ withStageModels(inner, { verdict: 'deepseek-reasoner' })
 两条路径的结果必须逐字段相同（除了 `phase` 由来源决定）。
 这条测试保证了一个常被忽略的产品承诺：**刷新页面之后看到的，和刚才实时看到的，是同一场**。
 
-### 3.4.2 苹果 HIG 暖白一体化六页工作台与前端拆包
+### 3.4.2 Apple HIG 浅色暖白一体工作台与按需分包
 
-国赛版本将界面从早期五栏单屏重构为**苹果式暖白一体化六页工作台**（ADR-0027 / ADR-0029）：画布层级采用浅暖灰侧栏/顶栏（`#F5F4F0`）配纯白全宽主画布（`#FFFFFF`）与暖珊瑚橙强调色（`#E86F2C`），完整保留深色模式一键切换；精简 48px 无边框顶栏并按需展示模式告警，首页升级为 Apple Bento Dashboard（SVG 环形图、近 5 场趋势柱图、工作区快捷卡与最近一场），同时按任务切分为六页（首页 / 投料台 / 质询舞台 / 历史记录 / 报告导出 / 系统设置），质询页保留「左过程 + 中主张/岗位对照/反问 + 右简历/JD 分屏联动高亮」的证据锚定视图，并在 1280×800 与 1024×768 窄屏下自动收敛布局。
+国赛二期严格对齐 **Apple HIG** 桌面工作台规范（ADR-0027 / ADR-0029）：浅暖灰导航层（`#F5F4F0`）配纯白全宽内容画布（`#FFFFFF`）与暖珊瑚橙强调色（`#E86F2C`），**Liquid Glass 材质严格限定在控制与导航层**，正文阅读区保持高对比纯净纸面（WCAG AA `≥4.5:1`），并保留深色模式一键切换。交互层面落地四项克制规范：① 浏览 160 岗位剧本采用**非模态右侧 Inspector 抽屉**，不打断主列表上下文；② 顶栏收口为**唯一导出 Popover**；③ 全局 `⌘K` 命令面板支持毫秒级检索 160 岗位与快捷跳转；④ **取消瞬逝 Toast**，改用原位确认反馈，避免信息一闪而过。
 
-构建侧在 Vite 中拆分 `vendor-react` 独立 chunk，将单 JS chunk gzip 压至 **66 KB**（预算 128 KB），全部 JS 合计 gzip **127 KB**（预算 160 KB），CSS gzip **10 KB**（预算 16 KB），配合无障碍键盘焦点管理与焦点陷阱（ADR-0034）保障桌面级精细度。
+构建侧依托 Vite 拆包与服务端按行业 JSON 分片按需加载，160 岗位 1600 条话术数据**零进入前端 JS 包**：当前前端拆为 8 个 JS chunk，单 chunk 最大 gzip **77 KB**（预算 128 KB），全部 JS 合计 gzip **206 KB**（预算 220 KB），CSS gzip **13 KB**（预算 16 KB），配合无障碍键盘焦点管理与焦点陷阱（ADR-0034）保障桌面级精细度。
 
 ## 3.5 存储：node:sqlite，零原生依赖
 
@@ -236,7 +241,7 @@ withStageModels(inner, { verdict: 'deepseek-reasoner' })
 | 迁移步骤冻结在自己时点，不引用当前 DDL | F24：v1→v2 若用当前 DDL，会一步建成 v3 表却把 user_version 写成 2 |
 | 库版本比代码新时拒绝启动 | 防止老代码写新库，把数据写坏 |
 
-当前 `SCHEMA_VERSION = 10`，表结构：
+当前 `SCHEMA_VERSION = 12`（v10 会话核心表 + v11–v12 收藏夹、目标公司看板、错题本与一键备份恢复表），核心表结构：
 
 ```
 session(id, createdAt, updatedAt, llmMode, jobTitle, jdText, resumeText,
@@ -360,6 +365,11 @@ SSE 有三个终止事件，任何一个发生都意味着这一场结束了：
 - **请求来源与本机绑定校验**：默认仅监听 `127.0.0.1`（ADR-0031），并对写操作校验 `Origin`/`Host` 为本机回环来源，防范跨站网页利用本地端口发起 CSRF 请求或窃取本地简历数据。
 - **单一数据源原则**：上述 14 项业务链路的排序、配对、聚合与坐标换算全部下沉至 `packages/shared` 纯函数，报告、界面与单文件打包共用同一份输出，从结构上杜绝多端口径分裂。
 
+### 3.6.5 国赛二期架构扩展：20 行业按需分片与 P1/P2 工具台
+
+- **20 行业 160 岗位按需分片（零前端 JS 膨胀）**：保留原有 12 行业 × 36 岗位模板以 100% 兼容 149 盘离线卡带，新增扩容至 **20 行业 × 8 岗位 = 160 岗位 × 1600 条三层话术**，按行业拆分为 20 份独立 JSON 分片（`packages/shared/src/catalog/shards/*.json`），由服务端 `catalog/loader.ts` 通过 `/api/catalog/index` 与 `/api/catalog/industries/:id` 按需读取并缓存，前端仅拉取轻量索引与当前选中行业，彻底避免前端 bundle 膨胀。
+- **P1/P2 求职协同工具台与 SQLite v12**：基于纯函数内核扩展四大能力——目标公司与批量 JD 看板（`companyBoard.ts`）、DAG 主干-一岗一版落后提醒（`resumeDag.ts`，当主干简历更新时自动标出滞后的派生岗位版）、错题本闯关（`weaknessBook.ts`）以及自定义题库 JSON/Markdown 双向导入导出（`bankCodec.ts`），均通过 SQLite v12 持久化并支持一键备份与恢复。
+
 ## 3.7 工程质量：门禁五道
 
 `npm run verify` 是提交前必须全绿的一道门，它由五件事组成：
@@ -367,9 +377,9 @@ SSE 有三个终止事件，任何一个发生都意味着这一场结束了：
 | 顺序 | 命令 | 证明什么 | 当前规模 |
 | --- | --- | --- | --- |
 | 1 | `npm run typecheck` | 类型对（`tsc --noEmit`，含各包） | 全仓库 |
-| 2 | `npm run test` | 逻辑对（vitest） | 80 个文件 / 844 条断言 |
+| 2 | `npm run test` | 逻辑对（vitest） | 87 个文件 / 947 条断言 |
 | 3 | `npm run smoke` | **产品能跑**（真起进程、真打 HTTP、真等 SSE） | 9 项 |
-| 4 | `npm run build` | 前端能构建 | vite，58 modules（CSS 52.47 kB / JS 拆包 2 个 chunk，合计 gzip 127 KB，单 chunk 最大 66 KB） |
+| 4 | `npm run build` | 前端能构建 | vite 8.3.5（8 个 JS chunk，单 chunk 最大 gzip 77 KB，全部 JS 合计 206 KB，CSS gzip 13 KB） |
 | 5 | `npm run budget` | **够快**（起服 / 整场回放 / 报告 / 打包 / 拆包体积上界） | 15 项 |
 
 第 3 道是`findings.md` F11 的直接产物：同进程的 `app.request()` 测试全绿，真起服务却第一次写入就报没有表。
@@ -383,17 +393,18 @@ SSE 有三个终止事件，任何一个发生都意味着这一场结束了：
 | `npm run repro` | 干净目录 clone → install → verify → 起服跑一场，逐步计时 | 改复现路径之后 |
 | `npm run stats` | 量一遍代码规模与测试密度，下面 3.7.1 那张表就是它的输出 | 加了模块之后 |
 | `npm run seed:demo` | 重新生成 149 盘离线卡带并自检 | 改了提示词之后 |
+| `npm run eval` | **离线定量评测基准**：40 样例覆盖 JD 黑话、FactGuard、离散 Rubric 与 160 岗位检索（全项 1.0000，48 ms） | 改规则引擎或分片库后 |
 | `npm run check:docs` | **文档口径门禁**：自动校验提交数 / ADR 篇数 / 卡带盘数 / Node 门槛 / 测试文件数与相对链接（`--strict` 有漂移即退出 1） | 改了文档或发布前 |
 
 ### 3.7.1 代码规模与测试密度
 
 | 模块 | 源码行 | 测试行 | 说明 |
 | --- | --- | --- | --- |
-| packages/shared/src | 5131 | 2533 | 纯函数与数据（含 36 条岗位模板、短板聚合、补充说明、反问依据、并排对照、版本对比、历史聚合与按岗位分组、成长轨迹、一岗一版的留与去），测试密度最高 |
-| packages/server/src | 13177 | 8100 | 编排 + IO + 导入解析 + 面试官库 + 岗位要求 + 反问 + 报告三种形态 + 采纳改写 + 版本对比与历史聚合、成长档案接口、一岗一版接口与三件套导出、单文件打包、判定台账导出与自写 xlsx 写入器、真 .docx 写入器（自写 OOXML + Word 内置样式，与 zip 容器共用），含脚本化模型夹具 |
-| packages/web/src | 10788 | 2094 | 折叠器、文案、工作室、模板选择器、要求对照、短板与反问栏、并排对照表、「比上次」、历史仪表盘与成长档案抽屉、一岗一版栏、台账入口（只计 .ts/.tsx，index.css 另 849 行） |
-| tools/ | 7198 | 662 | 导出器 / 冒烟 / 截图 / 界面点测 / 复现 / 文档构建 / 零门槛启动器 / 代码规模统计（只计 .mjs，测试目录另计） |
-| **合计** | **36294** | **13389** | 测试/源码 ≈ 0.37 |
+| packages/shared/src | 8732 | 3911 | 纯函数内核（锚定/预算/契约、四大 P0 规则引擎、四大 P1/P2 工具台引擎与 160 岗位分片 schema），测试密度最高 |
+| packages/server/src | 15071 | 9480 | 九阶段编排 + IO + 按需行业分片 API + SQLite v12 持久化与备份恢复 + 报告/简历三形态 + 真 `.docx`/`.xlsx` 写入器 |
+| packages/web/src | 18582 | 2216 | Apple HIG 浅色暖白一体工作台、非模态右侧 Inspector、五大求职工具台与 `⌘K` 命令面板（只计 `.ts/.tsx`，`index.css` 另 1230 行） |
+| tools/ | 8085 | 662 | 离线评测基准 / 导出器 / 冒烟 / 截图 / 界面点测 / 复现 / 文档构建与口径校验 / 零门槛启动器 |
+| **合计** | **50470** | **16269** | 测试/源码 ≈ 0.32 |
 
 这张表不是手工量的：它是 `npm run stats`（`tools/stats/lines.mjs`）的输出，口径写在脚本注释里（只数行，按路径里的 `test` 目录分源码与测试）。
 

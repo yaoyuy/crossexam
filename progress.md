@@ -913,3 +913,21 @@ Duration 在短片子上写 stdout 且 exit 1（改用 PCM 字节数 / 48000）�
 **已知不完美**：1024 宽的中栏只有 336px（把右栏从 430 收窄到 520 会把中栏压到 ~340，取舍后保留 430）；
 兜底判定的 verdict 一律 `unsupported`（只敢说证据不足）；兜底合成默认不落盘（保护简历隐私），
 所以 `fixtures/llm` 仍是 149 盘、评委看到的默认演示与之前一致；既有的 400/404 参数校验错仍是 `{error}` 形态。
+
+## Session 53（2026-11-28）：国赛二期全维度升级与全量文档同步（`feat/national-v2`）
+
+**分支基线与演进链路**：完整保留省赛提交基线 `main`（412 提交）与只读标签 `v0.1.0-provincial-backup`，在 `feat/national-v2` 分支完成省赛→国赛二次演进（当前 HEAD 共 436 次提交）。
+
+**核心能力落地**：
+
+1. **内容库 20 行业扩容与按需分片**：保留原有 12 行业 × 36 岗位模板兼容 149 盘离线卡带，新增扩容至 **20 行业 × 8 岗位 = 160 岗位 × 1600 条三层话术**（`packages/shared/src/catalog/shards/*.json`），服务端通过 `/api/catalog/*` 按行业分片按需加载，前端 JS 零分片膨胀。
+2. **四大 P0 确定性规则引擎**：在 `packages/shared/src/` 落地 `calibration.ts`（三档职级校招/社招/资深与压力模式校准）、`discreteRubric.ts`（离散三维 Rubric 评估，严格区分 `null` 未提及 / `unknown` 证据不足 / `strong` 证据充分）、`jdRiskEngine.ts`（8 类 64 条 JD 黑话风险三元组：黑话信号 + 风险解读 + 反问核验话术）与 `factGuard.ts`（指标主语防偷换与单位等价换算护栏，拦截偷换主语/虚增数量级）。
+3. **四大 P1/P2 求职协同工具台与 SQLite v12**：新增 `companyBoard.ts`（目标公司与批量 JD 看板）、`resumeDag.ts`（DAG 主干-一岗一版落后提醒）、`weaknessBook.ts`（错题本闯关）与 `bankCodec.ts`（自定义题库 JSON/MD 双向导入导出）；存储层演进至 **SQLite v12**（收藏夹、看板、错题本与一键备份恢复）。
+4. **Apple HIG 浅色暖白一体工作台重构**：严格对齐 Apple HIG 规范——Liquid Glass 仅限控制/导航层、非模态右侧 Inspector 抽屉浏览 160 岗位、顶栏唯一导出 Popover、`⌘K` 命令面板秒搜 160 岗位、WCAG AA `≥4.5:1`、取消瞬逝 Toast 改用原位确认。
+5. **零依赖离线评测基准**：新增 `npm run eval`（`tools/eval/run-eval.mjs`），以 40 条黄金样例对 JD 黑话检测、FactGuard 防偷换、离散 Rubric 评估与 160 岗位分片检索 4 大任务进行离线定量评测，**全项指标均达 1.0000**（48 ms）。
+
+**实测口径**：
+- `npm run test`：**87 个测试文件 / 947 条断言**（shared 24 / server 35 / web 21 / tools 7）；
+- `npm run smoke`：9/9；`npm run budget`：15/15；`npm run e2e:ui`：**192 项**（0 console error/warn）；
+- `npm run eval`：40 样例 / 4 大任务全 1.0000（48 ms）；`npm run stats`：源码 50,470 行 / 测试 16,269 行（`index.css` 1,230 行）；
+- 全量文档与双 PDF 同步更新并经 `npm run check:docs -- --strict` 校验通过。

@@ -23,7 +23,7 @@ CrossExam 把这件事提前：喂入简历 + 目标岗位 JD，系统抽出简�
 
 | 阶段 | 做什么 |
 | --- | --- |
-| 选料 | **岗位模板库**：12 个行业 × 3 个岗位，点一下把岗位名、JD 与示例简历一起填好，并自动装好这位面试官——不懂这个行业也能十秒开工（浏览模板不写库，同一个模板点两次是复用不是新建） |
+| 选料 | **岗位模板库 & 160 岗位分片剧本库**：原有 12 行业 × 36 岗位模板保留兼容 149 盘离线卡带，国赛二期新增扩容至 **20 行业 × 8 岗位 = 160 岗位 × 1600 条三层话术**（按行业 JSON 分片按需加载，前端 JS 零分片膨胀），支持 `⌘K` 全局检索与非模态右侧 Inspector 抽屉 |
 | 投料 | 简历 + 目标岗位 JD（**可以贴 1–8 份，也可以只贴一份或留空**）；两边都能**从文件导入**：选 PDF / Word / 文本，解析出来的正文直接填进输入框，JD 一次可选多份、标题默认取文件名，上传的字节不落盘 |
 | 拆解 | 抽出「可被追问的主张」，每条锚定简历原文 |
 | 审阅 | **岗位要求对照**：贴了 JD 就先把它读成一张要求清单（逐份抽要求 → 跨份归并 → 与你的主张逐条对照），分成「答得上 / 答得含糊 / 简历里没写」三组；前两组会被拿去追问，一条追问同时挂 JD 原文片段与简历片段**两处锚点**，点任一处右栏就聚焦到那一段 |
@@ -46,7 +46,9 @@ CrossExam 把这件事提前：喂入简历 + 目标岗位 JD，系统抽出简�
 | 投递 | **一岗一版**：在岗位原文那一栏点「按这个岗位出一版」，它把对不上这个岗位的行去掉、其余一个字都不动（不新增一句、不调顺序），导出的 txt / PDF / Word 就是这一版；一条都对不上时它会拒绝筛，并告诉你该补哪几块 |
 | 模式 | 页面里**逐场**选运行模式：离线回放（默认，不联网）/ 联网直连 / 联网录制；模型名可下拉可手填，没配好就直接告诉你缺哪个环境变量 |
 | 上手 | 第一次打开自动弹一次新手教程：四步用起来、三种模式对照、隐私口径、常见问题 |
-| 变体 | 深色 / 浅色两套配色，头部一键切换并记住选择（浅色给白天与投影用） |
+| 护栏 | **四大 P0 确定性引擎**：三档职级（校招/社招/资深）与压力模式校准、离散三维 Rubric 评分（严格区分 `null`/`unknown`/证据充分）、8 类 64 条 JD 黑话风险三元组排雷、指标主语防偷换与单位等价换算护栏（`factGuard`） |
+| 看板 | **P1/P2 求职协同工具台**：目标公司与批量 JD 看板、DAG 主干-一岗一版落后提醒、错题本闯关、自定义题库 JSON/MD 双向导入导出、SQLite v12 持久化与一键备份恢复 |
+| 变体 | 严格对齐 **Apple HIG 浅色暖白一体工作台**（Liquid Glass 仅限控制/导航层、非模态右侧 Inspector、顶栏唯一导出 Popover、`⌘K` 检索 160 岗位、WCAG AA `≥4.5:1`、取消瞬逝 Toast 改用原位确认），同时支持深色/浅色一键切换 |
 
 ---
 
@@ -147,16 +149,18 @@ cp .env.example .env   # 填 LLM_BASE_URL / LLM_API_KEY / LLM_MODEL（任何 Ope
 | `npm run launch` | 零门槛启动器：查 Node → 缺什么装什么 → 起服务 → 开浏览器（与双击 `启动.cmd` 等价） |
 | `npm run preview` | 构建前端并起一个端口的完整产品 |
 | `npm run dev` | 前后端热更新（两个进程，开发用） |
-| `npm run verify` | **提交门禁（五道）**：类型检查 + 测试 + 真进程冒烟 + 构建 + 性能预算 |
+| `npm run verify` | **提交门禁（五道）**：类型检查 + 测试（87 个测试文件 / 947 条断言）+ 真进程冒烟（9 项）+ 构建 + 性能预算（15 项） |
+| `npm run eval` | **零依赖离线评测基准**：40 条黄金样例评估 JD 黑话检测、FactGuard 防偷换、离散 Rubric 与 160 岗位分片检索（4 大任务均 1.0000，耗时 < 100 ms） |
 | `npm run smoke` | 真起一个服务进程打接口（含 SSE 收尾检查） |
 | `npm run budget` | 性能预算：起服 / 整场回放 / 报告 / 打包的耗时与体积上界，15 项（已含在 `verify` 里） |
 | `npm run shots` | 真浏览器（Edge/Chrome + CDP）截 36 张图（含 1280×800 与 1024×768 两档窄屏），控制台有报错即失败 |
 | `npm run stats` | 量一遍代码规模与测试密度（技术文档 3.7.1 那张表就是它的输出） |
-| `npm run e2e:ui` | 真浏览器把每个功能点一遍（187 项断言 + 零控制台报错），红了退出码 1 |
+| `npm run e2e:ui` | 真浏览器把每个功能点一遍（192 项断言 + 零控制台报错），红了退出码 1 |
 | `npm run seed:demo` | 重新合成 149 盘离线演示卡带（改了提示词就必须重跑） |
 | `npm run repro` | 干净目录复现预演，逐步计时并与 10 分钟上限比对 |
 | `npm run export:prompt` | 导出 AI 协同的 Prompt 链快照到 `docs/prompt-chain/` |
 | `npm run docs:pdf` | 从 `docs/tech/*.md` 重新生成技术文档 PDF（超过 30 页直接失败） |
+| `npm run docs:intro` | 从 `docs/submission/作品介绍.md` 重新生成作品介绍 PDF |
 | `npm run docs:html` | 只渲染 HTML（排查排版用，不调浏览器） |
 | `npm run check:docs` | **文档口径门禁**：自动比对核心文档中的提交数 / ADR 篇数 / 卡带盘数 / Node 门槛 / 测试文件数与相对链接（`--strict` 发现漂移即返回退出码 1） |
 | `npm run portable:build` | 打一个自带 `node.exe` 的免安装 zip（约 36 MB，Windows x64；见 ADR-0030） |
@@ -197,9 +201,10 @@ cp .env.example .env   # 填 LLM_BASE_URL / LLM_API_KEY / LLM_MODEL（任何 Ope
 
 ```
 crossexam/
-├─ packages/shared/     确定性内核：领域模型、锚定、切分、预算、契约、zod 收敛（纯函数，可单测）
-├─ packages/server/     Hono + SSE 服务端：九阶段流水线（五个核心阶段 + 读 JD 三次 + 收尾一次反问你）、LLM 适配层（live/record/replay）、node:sqlite 存储
-├─ packages/web/        Vite + React 苹果式暖白一体化六页工作台（首页仪表盘 / 投料台 / 质询舞台 / 历史记录 / 报告导出 / 系统设置，含简历与 JD 分屏联动高亮）
+├─ packages/shared/     确定性内核：领域模型、锚定、切分、预算、契约、zod 收敛、20 行业 160 岗位 JSON 分片、四大 P0 规则引擎（calibration / discreteRubric / jdRiskEngine / factGuard）与 P1/P2 工具台引擎（companyBoard / resumeDag / weaknessBook / bankCodec）
+├─ packages/server/     Hono + SSE 服务端：九阶段流水线、按需行业分片 API（/api/catalog/*）、LLM 适配层（live/record/replay）、node:sqlite v12 持久化与备份恢复
+├─ packages/web/        Vite + React Apple HIG 浅色暖白一体工作台（六页导航 + 五大求职工具台、非模态右侧 Inspector、顶栏唯一导出 Popover、`⌘K` 检索 160 岗位）
+├─ tools/eval/          零依赖离线确定性评测基准（40 样例，4 大任务均 1.0000）
 ├─ tools/dsh-export/    把 AI 协同会话导出成 Prompt 链快照（提交物 #2 的自动化来源）
 ├─ tools/smoke/         真进程冒烟
 ├─ tools/ui-shots/      真浏览器截图（兼作界面控制台门禁）
@@ -209,8 +214,10 @@ crossexam/
 ```
 
 技术栈：Node 24 + TypeScript（**服务端零构建**，Node 原生剥离类型直接跑 `.ts`，见 ADR-0001）、
-Hono + `@hono/node-server`（SSE 直播）、`node:sqlite`（Node 内置，零原生依赖）、
+Hono + `@hono/node-server`（SSE 直播）、`node:sqlite`（Node 内置，v12 schema，零原生依赖）、
 Vite + React 19 + Tailwind v4、zod（模型输出先过 schema 再入库）、vitest。
+
+**分支演进基线**：仓库完整保留省赛提交基线 `main` 分支与标签 `v0.1.0-provincial-backup`，国赛二期全维度升级在 `feat/national-v2` 分支以细粒度提交持续演进（当前 HEAD 共 436 次提交）。
 
 ---
 
