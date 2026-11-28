@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { buildSegments, describeRange } from '../highlight.ts';
 import type { Anchor } from '../api.ts';
 import { spanRanges } from '../revisions.ts';
@@ -36,6 +36,8 @@ export function ResumePane(props: {
 }) {
   const focusRef = useRef<HTMLElement | null>(null);
   const focusKey = props.focus === null ? '' : String(props.focus.start) + '-' + String(props.focus.end);
+  const [pulseSeq, setPulseSeq] = useState(0);
+  const [pulsing, setPulsing] = useState(false);
   const revised = props.revised ?? null;
   const tailored = props.tailored ?? null;
   const showing = tailored !== null ? tailored.text : revised === null ? props.text : revised.text;
@@ -43,6 +45,14 @@ export function ResumePane(props: {
   useEffect(() => {
     const node = focusRef.current;
     if (node !== null) node.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    if (focusKey === '') {
+      setPulsing(false);
+      return;
+    }
+    setPulseSeq((seq) => seq + 1);
+    setPulsing(true);
+    const timer = window.setTimeout(() => setPulsing(false), 1250);
+    return () => window.clearTimeout(timer);
   }, [focusKey]);
 
   const segments = buildSegments(
@@ -177,8 +187,8 @@ export function ResumePane(props: {
                   focusAssigned = true;
                   return (
                     <mark
-                      key={index}
-                      className="anchor-hit"
+                      key={String(index) + '-' + String(pulseSeq)}
+                      className={'anchor-hit' + (pulsing ? ' anchor-pulse' : '')}
                       ref={(node) => {
                         focusRef.current = node;
                       }}
@@ -189,7 +199,10 @@ export function ResumePane(props: {
                 }
                 if (segment.kind === 'focus') {
                   return (
-                    <mark key={index} className="anchor-hit">
+                    <mark
+                      key={String(index) + '-' + String(pulseSeq)}
+                      className={'anchor-hit' + (pulsing ? ' anchor-pulse' : '')}
+                    >
                       {segment.text}
                     </mark>
                   );

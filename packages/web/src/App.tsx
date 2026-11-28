@@ -89,7 +89,9 @@ import { OnboardingWizard } from './components/OnboardingWizard.tsx';
 import { ReportPage } from './components/ReportPage.tsx';
 import { SettingsPage } from './components/SettingsPage.tsx';
 import { SideNav } from './components/SideNav.tsx';
-import { DEFAULT_PAGE, pageOf } from './pages.ts';
+import { CommandPalette } from './components/CommandPalette.tsx';
+import type { CommandItem } from './components/CommandPalette.tsx';
+import { DEFAULT_PAGE, PAGE_ITEMS, pageOf } from './pages.ts';
 import type { PageId } from './pages.ts';
 
 /** 初始投料：一份空简历、一行空 JD。JD 列表先摆一行，让人知道这里可以贴。 */
@@ -262,6 +264,10 @@ export function App() {
   const [page, setPage] = useState<PageId>(readPageFromHash);
   // 多步新手向导：第一次打开自动走一遍，之后从首页或设置页手动重看
   const [wizardOpen, setWizardOpen] = useState(() => shouldAutoOpenWizard());
+  // F05 全局命令面板（⌘K / Ctrl+K），默认关闭
+  const [commandOpen, setCommandOpen] = useState(false);
+  // F06 质询台 J/K 快捷键聚焦的主张 id
+  const [activeClaimId, setActiveClaimId] = useState<string | null>(null);
   // 开跑前的离线预检结论：非 null 就表示「这一场离线跑不了，先别急着建会话」。
   // 它只影响提示与出不出闸门，不改跑场路径——预检接口没有时它是 null，一切照旧。
   const [runGate, setRunGate] = useState<PrecheckResult | null>(null);
@@ -1139,10 +1145,164 @@ export function App() {
   const handleFocusClaim = useCallback(
     (claimId: string) => {
       const found = sandbox.claims.find((item) => item.claim.id === claimId);
-      if (found !== undefined) dispatch({ type: 'focus', anchor: found.claim.anchor });
+      if (found !== undefined) {
+        setActiveClaimId(claimId);
+        dispatch({ type: 'focus', anchor: found.claim.anchor });
+      }
     },
     [sandbox.claims],
   );
+
+  // F05 全局 ⌘K / Ctrl+K 命令面板 + F06 质询台 J/K 快捷键切换主张
+  useEffect(() => {
+    const isEditable = (target: EventTarget | null): boolean => {
+      if (!(target instanceof HTMLElement)) return false;
+      const tag = target.tagName;
+      return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable;
+    };
+
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        setCommandOpen((prev) => !prev);
+        return;
+      }
+
+      if (
+        page !== 'interview' ||
+        commandOpen ||
+        wizardOpen ||
+        helpOpen ||
+        growthOpen ||
+        studioOpen ||
+        event.metaKey ||
+        event.ctrlKey ||
+        event.altKey ||
+        isEditable(event.target) ||
+        sandbox.claims.length === 0
+      ) {
+        return;
+      }
+
+      const key = event.key.toLowerCase();
+      if (key !== 'j' && key !== 'k') return;
+      event.preventDefault();
+      const claims = sandbox.claims;
+      const currentIdx = activeClaimId === null ? -1 : claims.findIndex((c) => c.claim.id === activeClaimId);
+      const nextIdx =
+        key === 'j'
+          ? currentIdx < 0
+            ? 0
+            : (currentIdx + 1) % claims.length
+          : currentIdx <= 0
+            ? claims.length - 1
+            : currentIdx - 1;
+      const next = claims[nextIdx];
+      if (next === undefined) return;
+      setActiveClaimId(next.claim.id);
+      dispatch({ type: 'focus', anchor: next.claim.anchor });
+      const card = document.querySelector('[data-claim-id="' + next.claim.id + '"]');
+      if (card instanceof HTMLElement) card.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [page, commandOpen, wizardOpen, helpOpen, growthOpen, studioOpen, sandbox.claims, activeClaimId]);
+
+  const commandItems = useMemo<CommandItem[]>(() => {
+    const items: CommandItem[] = [
+      ...PAGE_ITEMS.map((item) => ({
+        id: 'nav-' + item.id,
+        group: '跳转页面',
+        label: '前往' + item.label,
+        hint: item.blurb,
+        keywords: item.id + ' page 导航',
+        icon: item.icon,
+        onRun: () => handlePickPage(item.id),
+      })),
+      {
+        id: 'toggle-theme',
+        group: '快捷操作',
+        label: '切换深色 / 浅色模式（当前：' + THEME_LABEL[theme] + '）',
+        hint: '深浅两套配色共用语义变量，自动记忆',
+        keywords: 'theme dark light 主题 配色 深色 浅色',
+        icon: 'droplet',
+        onRun: handleToggleTheme,
+      },
+      {
+        id: 'run-demo',
+        group: '快捷操作',
+        label: '一键示例质询',
+        hint: '装入演示简历与岗位并立刻体验完整流程',
+        keywords: 'demo 示例 演示 质询',
+        icon: 'rocket',
+        onRun: handleUseDemo,
+      },
+      {
+        id: 'open-studio',
+        group: '工作台工具',
+        label: '打开面试官工作室',
+        hint: '自定义面试官人设、关注点与意图契约',
+        keywords: 'studio interviewer 面试官 工作室 契约',
+        icon: 'wand',
+        onRun: () => setStudioOpen(true),
+      },
+      {
+        id: 'open-growth',
+        group: '工作台工具',
+        label: '打开成长档案',
+        hint: '查看跨版本改写轨迹与每条主张的演变结论',
+        keywords: 'growth 成长 档案 版本链',
+        icon: 'trending',
+        onRun: handleOpenGrowth,
+      },
+      {
+        id: 'open-help',
+        group: '工作台工具',
+        label: '打开新手教程与常见问题',
+        hint: '四步上手、三种运行模式对照与隐私口径',
+        keywords: 'help 教程 帮助 常见问题',
+        icon: 'book',
+        onRun: () => setHelpOpen(true),
+      },
+      {
+        id: 'open-wizard',
+        group: '工作台工具',
+        label: '重看新手向导',
+        hint: '快速走一遍六页结构与核心机制',
+        keywords: 'wizard 向导 引导',
+        icon: 'sparkles',
+        onRun: () => setWizardOpen(true),
+      },
+    ];
+
+    if (templateLib !== null) {
+      for (const tpl of templateLib.templates) {
+        items.push({
+          id: 'tpl-' + tpl.id,
+          group: '岗位模板',
+          label: '套用模板：' + tpl.title,
+          hint: tpl.industry + ' · 一键装入 JD、示例简历与面试官阵容',
+          keywords: 'template 模板 ' + tpl.industry + ' ' + tpl.title,
+          icon: 'clipboard',
+          onRun: () => {
+            handlePickPage('intake');
+            void handleApplyTemplate(tpl.id);
+          },
+        });
+      }
+    }
+
+    return items;
+  }, [
+    theme,
+    templateLib,
+    handlePickPage,
+    handleToggleTheme,
+    handleUseDemo,
+    handleOpenGrowth,
+    handleApplyTemplate,
+  ]);
 
   // 横幅上的下一步动作，只给现在这一步真能做的那几个：
   // 一场都没跑过时不给「重试」，服务端没配 Key 时不给「切到联网直连」。
@@ -1433,6 +1593,7 @@ export function App() {
                   onSaveSupplement={handleSaveSupplement}
                   onDeleteSupplement={handleDeleteSupplement}
                   supplementNoteFor={supplementNoteFor}
+                  activeClaimId={activeClaimId}
                 />
                 <RequirementBoard
                   embedded
@@ -1572,6 +1733,7 @@ export function App() {
         runModel={runModel}
         onChanged={() => void refreshLibrary()}
       />
+      <CommandPalette open={commandOpen} onClose={() => setCommandOpen(false)} items={commandItems} />
     </div>
   );
 }

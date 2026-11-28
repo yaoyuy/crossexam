@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
 import { CLAIM_CATEGORY_LABEL, personaLabelOf, VERDICT_CRITERIA, VERDICT_LABEL } from '../labels.ts';
 import type { Anchor, Requirement, VerdictOutcome } from '../api.ts';
+import { buildOralCard } from '../oralCard.ts';
 import type { ClaimView, SandboxState } from '../state.ts';
 import { liveText } from '../state.ts';
 import { Badge, Chip, Empty, Note, Pane, Quote, VerdictBadge, WeightBar } from './Bits.tsx';
@@ -207,6 +208,109 @@ function SupplementBlock(props: {
   );
 }
 
+const ORAL_LIMIT_SECONDS = 60;
+
+/**
+ * F03 60 秒面试口述答题卡（纯前端确定性派生，零 API 费用离线可用）。
+ * 展示「定调句 + 核心动作 + 量化边界」，附带 220 字/分估算时长与 2px 60 秒倒计时细条。
+ */
+function OralCardBlock(props: { item: ClaimView }) {
+  const card = useMemo(() => buildOralCard(props.item), [props.item]);
+  const [remaining, setRemaining] = useState(ORAL_LIMIT_SECONDS);
+  const [running, setRunning] = useState(false);
+
+  useEffect(() => {
+    if (!running) return;
+    const timer = window.setInterval(() => {
+      setRemaining((prev) => {
+        if (prev <= 1) {
+          setRunning(false);
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [running]);
+
+  const percent = Math.max(0, Math.min(100, (remaining / ORAL_LIMIT_SECONDS) * 100));
+
+  return (
+    <div
+      data-shot={'oral-card-' + props.item.claim.id}
+      className="flex flex-col gap-2.5 rounded-[10px] border border-[var(--cx-hair-strong)] bg-[var(--cx-surface-subtle)] p-3"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <Badge tone="sky">60s 口述卡</Badge>
+          <span className="font-mono text-[11px] text-ink-400">
+            约 {String(card.chars)} 字 · 预计 {String(card.estimatedSeconds)} 秒（220 字/分）
+          </span>
+        </div>
+        <div className="flex items-center gap-1.5">
+          <span
+            className={
+              'font-mono text-[11.5px] font-semibold tabular-nums ' +
+              (remaining <= 10 ? 'text-rose-ink' : 'text-ink-200')
+            }
+          >
+            {String(remaining)}s
+          </span>
+          <button
+            type="button"
+            data-shot={'oral-toggle-' + props.item.claim.id}
+            className="chip cursor-pointer hover:border-ember-500 hover:text-ink-100"
+            onClick={() => {
+              if (remaining === 0) setRemaining(ORAL_LIMIT_SECONDS);
+              setRunning((prev) => !prev);
+            }}
+          >
+            <Icon name={running ? 'clock' : 'play'} size={11} />
+            {running ? '暂停' : remaining === 0 ? '再来一次' : '开始计时'}
+          </button>
+          <button
+            type="button"
+            data-shot={'oral-reset-' + props.item.claim.id}
+            className="chip cursor-pointer hover:border-ink-500 hover:text-ink-100"
+            onClick={() => {
+              setRunning(false);
+              setRemaining(ORAL_LIMIT_SECONDS);
+            }}
+          >
+            重置
+          </button>
+        </div>
+      </div>
+
+      {/* 2px 60 秒倒计时细条 */}
+      <div className="h-[2px] w-full overflow-hidden rounded-full bg-[var(--cx-hair)]" aria-hidden="true">
+        <div
+          className={
+            'h-full transition-[width] duration-300 ease-linear ' +
+            (remaining <= 10 ? 'bg-rose-ink' : 'bg-ember-500')
+          }
+          style={{ width: String(percent) + '%' }}
+        />
+      </div>
+
+      <dl className="flex flex-col gap-2 text-[12.5px] leading-relaxed">
+        <div>
+          <dt className="text-[11px] font-semibold text-ink-400">1. 定调句</dt>
+          <dd className="mt-0.5 text-ink-100">{card.opening}</dd>
+        </div>
+        <div>
+          <dt className="text-[11px] font-semibold text-ink-400">2. 核心动作</dt>
+          <dd className="mt-0.5 text-ink-200">{card.action}</dd>
+        </div>
+        <div>
+          <dt className="text-[11px] font-semibold text-ink-400">3. 量化边界</dt>
+          <dd className="mt-0.5 text-ink-300">{card.boundary}</dd>
+        </div>
+      </dl>
+    </div>
+  );
+}
+
 function ClaimCard(props: {
   item: ClaimView;
   state: SandboxState;
@@ -230,12 +334,21 @@ function ClaimCard(props: {
   onDeleteSupplement?: (claimId: string) => void;
   /** 上一次存这句的结果或错误，原样显示 */
   supplementNote?: string | null;
+  /** 是否被 J/K 快捷键聚焦 */
+  active?: boolean;
 }) {
   const item = props.item;
+  const [cardMode, setCardMode] = useState<'verdict' | 'oral'>('verdict');
   const answeredCount = item.probes.filter((pv) => pv.answer !== null && pv.answer.answered).length;
 
   return (
-    <article className="card-in card flex flex-col gap-3 p-3.5">
+    <article
+      data-claim-id={item.claim.id}
+      className={
+        'card-in card flex flex-col gap-3 p-3.5 transition-shadow ' +
+        (props.active === true ? 'ring-2 ring-ember-500/55' : '')
+      }
+    >
       <header className="flex flex-col gap-2">
         <div className="flex flex-wrap items-center gap-2">
           <span className="rounded-md bg-ink-800 px-1.5 py-0.5 font-mono text-[11px] text-ink-300">{item.claim.id}</span>
@@ -356,31 +469,64 @@ function ClaimCard(props: {
           <LiveLine label="正在给这条主张定级" text={liveText(props.state, 'verdict:' + item.claim.id) as string} />
         )
       ) : (
-        <VerdictBlock outcome={item.verdict} onFocus={props.onFocus} />
-      )}
+        <div className="flex flex-col gap-2">
+          <div className="flex items-center justify-between gap-2">
+            <div className="seg" role="tablist" aria-label="判定与口述卡切换">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={cardMode === 'verdict'}
+                className={cardMode === 'verdict' ? 'seg-on' : undefined}
+                onClick={() => setCardMode('verdict')}
+                data-shot={'tab-verdict-' + item.claim.id}
+              >
+                判定与改写
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={cardMode === 'oral'}
+                className={cardMode === 'oral' ? 'seg-on' : undefined}
+                onClick={() => setCardMode('oral')}
+                data-shot={'tab-oral-' + item.claim.id}
+              >
+                60s 口述卡
+              </button>
+            </div>
+          </div>
 
-      {item.suggestion === null ? null : item.suggestion.suggestion === null ? (
-        <p className="flex items-center gap-1.5 text-[11.5px] text-ink-400">
-          <Icon name="info" size={11} className="text-ink-500" />
-          {item.suggestion.reason ?? (item.suggestion.status === 'not-needed' ? '这条主张不需要改写。' : '没能给出改写建议。')}
-        </p>
-      ) : (
-        <div className="flex flex-col gap-2 rounded-[10px] border border-ember-500/25 bg-ember-500/5 p-2.5">
-          <div className="flex items-center gap-2">
-            <Badge tone="ember">改写建议</Badge>
-            <span className="text-[11px] text-ink-400">{item.suggestion.suggestion.problem}</span>
-          </div>
-          {props.skippedReason === undefined || props.skippedReason === null ? null : (
-            <p className="text-[11.5px] leading-relaxed text-rose-ink">勾了但没改成：{props.skippedReason}</p>
+          {cardMode === 'oral' ? (
+            <OralCardBlock item={item} />
+          ) : (
+            <>
+              <VerdictBlock outcome={item.verdict} onFocus={props.onFocus} />
+
+              {item.suggestion === null ? null : item.suggestion.suggestion === null ? (
+                <p className="flex items-center gap-1.5 text-[11.5px] text-ink-400">
+                  <Icon name="info" size={11} className="text-ink-500" />
+                  {item.suggestion.reason ?? (item.suggestion.status === 'not-needed' ? '这条主张不需要改写。' : '没能给出改写建议。')}
+                </p>
+              ) : (
+                <div className="flex flex-col gap-2 rounded-[10px] border border-ember-500/25 bg-ember-500/5 p-2.5">
+                  <div className="flex items-center gap-2">
+                    <Badge tone="ember">改写建议</Badge>
+                    <span className="text-[11px] text-ink-400">{item.suggestion.suggestion.problem}</span>
+                  </div>
+                  {props.skippedReason === undefined || props.skippedReason === null ? null : (
+                    <p className="text-[11.5px] leading-relaxed text-rose-ink">勾了但没改成：{props.skippedReason}</p>
+                  )}
+                  <div className="flex flex-col gap-1">
+                    <p className="text-[12px] leading-relaxed text-ink-300 line-through decoration-rose-ink/60">{item.suggestion.suggestion.before}</p>
+                    <p className="flex items-start gap-1.5 text-[12.5px] leading-relaxed text-mint-400">
+                      <Icon name="check" size={12} className="mt-0.5 shrink-0" />
+                      <span>{item.suggestion.suggestion.after}</span>
+                    </p>
+                  </div>
+                  <p className="text-[11.5px] leading-relaxed text-ink-400">为什么：{item.suggestion.suggestion.why}</p>
+                </div>
+              )}
+            </>
           )}
-          <div className="flex flex-col gap-1">
-            <p className="text-[12px] leading-relaxed text-ink-300 line-through decoration-rose-ink/60">{item.suggestion.suggestion.before}</p>
-            <p className="flex items-start gap-1.5 text-[12.5px] leading-relaxed text-mint-400">
-              <Icon name="check" size={12} className="mt-0.5 shrink-0" />
-              <span>{item.suggestion.suggestion.after}</span>
-            </p>
-          </div>
-          <p className="text-[11.5px] leading-relaxed text-ink-400">为什么：{item.suggestion.suggestion.why}</p>
         </div>
       )}
 
@@ -445,6 +591,8 @@ export function ClaimBoard(props: {
   supplementNoteFor?: (claimId: string) => string | null;
   /** 嵌入一体化流式画布时不再套独立 Pane 与独立滚轮 */
   embedded?: boolean;
+  /** J / K 快捷键当前聚焦的主张 id */
+  activeClaimId?: string | null;
 }) {
   const state = props.state;
   const notices = state.rejectedProbes;
@@ -514,6 +662,7 @@ export function ClaimBoard(props: {
             onSaveSupplement={props.onSaveSupplement}
             onDeleteSupplement={props.onDeleteSupplement}
             supplementNote={props.supplementNoteFor?.(item.claim.id) ?? null}
+            active={props.activeClaimId === item.claim.id}
           />
         ))
       )}

@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { buildSegments, describeRange } from '../highlight.ts';
 import type { Anchor, JobDescription } from '../api.ts';
 import { Empty, Note, Pane } from './Bits.tsx';
@@ -33,11 +33,21 @@ export function JdPane(props: {
 }) {
   const focusRef = useRef<HTMLElement | null>(null);
   const focusKey = props.focus === null ? '' : String(props.focus.start) + '-' + String(props.focus.end);
+  const [pulseSeq, setPulseSeq] = useState(0);
+  const [pulsing, setPulsing] = useState(false);
   const active = props.jds.find((jd) => jd.id === props.activeId) ?? props.jds[0] ?? null;
 
   useEffect(() => {
     const node = focusRef.current;
     if (node !== null) node.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    if (focusKey === '') {
+      setPulsing(false);
+      return;
+    }
+    setPulseSeq((seq) => seq + 1);
+    setPulsing(true);
+    const timer = window.setTimeout(() => setPulsing(false), 1250);
+    return () => window.clearTimeout(timer);
   }, [focusKey]);
 
   if (active === null) {
@@ -159,8 +169,8 @@ export function JdPane(props: {
                 focusAssigned = true;
                 return (
                   <mark
-                    key={index}
-                    className='anchor-hit'
+                    key={String(index) + '-' + String(pulseSeq)}
+                    className={'anchor-hit' + (pulsing ? ' anchor-pulse' : '')}
                     ref={(node) => {
                       focusRef.current = node;
                     }}
@@ -171,7 +181,10 @@ export function JdPane(props: {
               }
               if (segment.kind === 'focus') {
                 return (
-                  <mark key={index} className='anchor-hit'>
+                  <mark
+                    key={String(index) + '-' + String(pulseSeq)}
+                    className={'anchor-hit' + (pulsing ? ' anchor-pulse' : '')}
+                  >
                     {segment.text}
                   </mark>
                 );

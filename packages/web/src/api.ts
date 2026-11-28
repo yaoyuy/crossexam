@@ -1361,3 +1361,176 @@ export async function streamRun(
   if (res.body === null) throw new ApiError('服务端没有返回事件流', res.status);
   await readSseStream(res.body, onEvent);
 }
+
+/* ---------------------------------------------- 多模型自定义端点（仅驻留进程内存） */
+
+export interface ProviderPreset {
+  id: string;
+  label: string;
+  baseUrl: string;
+  defaultModel: string;
+  /** 本地端点（如 Ollama / vLLM）可不填 API Key */
+  keyOptional?: boolean;
+  hint?: string;
+}
+
+export interface ProviderConfigInput {
+  providerId?: string;
+  baseUrl: string;
+  apiKey: string;
+  model: string;
+}
+
+export interface ProviderConfigResult {
+  ok: boolean;
+  message: string;
+  active?: { baseUrl?: string; model?: string; providerId?: string };
+}
+
+export const BUILTIN_PROVIDER_PRESETS: ProviderPreset[] = [
+  {
+    id: 'deepseek',
+    label: 'DeepSeek',
+    baseUrl: 'https://api.deepseek.com/v1',
+    defaultModel: 'deepseek-chat',
+    hint: '官方 OpenAI 兼容端点，支持 deepseek-chat / deepseek-reasoner',
+  },
+  {
+    id: 'qwen',
+    label: '通义千问 Qwen',
+    baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
+    defaultModel: 'qwen-plus',
+    hint: '阿里云百炼 OpenAI 兼容模式',
+  },
+  {
+    id: 'glm',
+    label: '智谱 GLM',
+    baseUrl: 'https://open.bigmodel.cn/api/paas/v4',
+    defaultModel: 'glm-4-flash',
+    hint: '智谱开放平台 OpenAI 兼容端点',
+  },
+  {
+    id: 'kimi',
+    label: 'Kimi',
+    baseUrl: 'https://api.moonshot.cn/v1',
+    defaultModel: 'moonshot-v1-8k',
+    hint: '月之暗面 Moonshot API',
+  },
+  {
+    id: 'ollama',
+    label: 'Ollama（本地零费用）',
+    baseUrl: 'http://127.0.0.1:11434/v1',
+    defaultModel: 'qwen2.5:7b',
+    keyOptional: true,
+    hint: '本机零费用推理，API Key 可留空',
+  },
+  {
+    id: 'vllm',
+    label: 'vLLM（私有化）',
+    baseUrl: 'http://127.0.0.1:8000/v1',
+    defaultModel: 'Qwen/Qwen2.5-7B-Instruct',
+    keyOptional: true,
+    hint: '内网 / 私有化 OpenAI 兼容服务',
+  },
+  {
+    id: 'custom',
+    label: '自定义兼容端点',
+    baseUrl: '',
+    defaultModel: '',
+    hint: '任意 OpenAI Chat Completions 兼容接口',
+  },
+];
+
+/**
+ * 优先读取后端 GET /api/providers；若接口未就绪或网络不可达，优雅回退内置预设表。
+ */
+export async function fetchProviders(): Promise<{
+  presets: ProviderPreset[];
+  fromServer: boolean;
+  active?: { baseUrl?: string; model?: string; providerId?: string };
+}> {
+  try {
+    const res = await fetch('/api/providers', { headers: { accept: 'application/json' } });
+    if (!res.ok) return { presets: BUILTIN_PROVIDER_PRESETS, fromServer: false };
+    const body = (await res.json()) as Record<string, unknown>;
+    const rawList = Array.isArray(body.providers)
+      ? body.providers
+      : Array.isArray(body.presets)
+        ? body.presets
+        : null;
+    const presets: ProviderPreset[] = [];
+    if (rawList !== null) {
+      for (const item of rawList) {
+        if (typeof item !== 'object' || item === null) continue;
+        const rec = item as Record<string, unknown>;
+        const id = typeof rec.id === 'string' ? rec.id : '';
+        const label = typeof rec.label === 'string' ? rec.label : typeof rec.name === 'string' ? rec.name : id;
+        const baseUrl = typeof rec.baseUrl === 'string' ? rec.baseUrl : '';
+        const defaultModel =
+          typeof rec.defaultModel === 'string'
+            ? rec.defaultModel
+            : typeof rec.model === 'string'
+              ? rec.model
+              : '';
+        if (id !== '' && label !== '') {
+          presets.push({
+            id,
+            label,
+            baseUrl,
+            defaultModel,
+            ...(typeof rec.keyOptional === 'boolean' ? { keyOptional: rec.keyOptional } : {}),
+            ...(typeof rec.hint === 'string' ? { hint: rec.hint } : {}),
+          });
+        }
+      }
+    }
+    const activeRaw = typeof body.active === 'object' && body.active !== null ? (body.active as Record<string, unknown>) : null;
+    const active =
+      activeRaw === null
+        ? undefined
+        : {
+            ...(typeof activeRaw.baseUrl === 'string' ? { baseUrl: activeRaw.baseUrl } : {}),
+            ...(typeof activeRaw.model === 'string' ? { model: activeRaw.model } : {}),
+            ...(typeof activeRaw.providerId === 'string' ? { providerId: activeRaw.providerId } : {}),
+          };
+    return {
+      presets: presets.length > 0 ? presets : BUILTIN_PROVIDER_PRESETS,
+      fromServer: true,
+      ...(active === undefined ? {} : { active }),
+    };
+  } catch {
+    return { presets: BUILTIN_PROVIDER_PRESETS, fromServer: false };
+  }
+}
+
+/**
+ * 提交多模型配置到 POST /api/providers/config（仅驻留后端进程内存，不写盘）。
+ */
+export async function saveProviderConfig(input: ProviderConfigInput): Promise<ProviderConfigResult> {
+  try {
+    const res = await fetch('/api/providers/config', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(input),
+    });
+    if (res.status === 404 || res.status === 405) {
+      return {
+        ok: false,
+        message: '后端暂未启用 /api/providers/config，已将模型名填入本次投料表单。',
+      };
+    }
+    if (!res.ok) {
+      return { ok: false, message: await readError(res) };
+    }
+    const body = (await res.json()) as Record<string, unknown>;
+    return {
+      ok: true,
+      message: typeof body.message === 'string' ? body.message : '已切换模型接口（仅驻留进程内存，不写盘）。',
+    };
+  } catch {
+    return {
+      ok: false,
+      message: '未能连接到本地服务的 /api/providers/config，已将模型名保留在当前表单中。',
+    };
+  }
+}

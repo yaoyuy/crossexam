@@ -59,17 +59,28 @@ export function HomePage(props: {
         <div className="flex items-center gap-2.5">
           <button
             type="button"
-            className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-full border border-[var(--cx-hair)] bg-[var(--cx-surface)] text-ink-400 transition-colors hover:bg-[var(--cx-surface-2)] hover:text-ink-100"
+            className="inline-flex h-9 cursor-pointer items-center justify-center gap-1.5 rounded-full border border-[var(--cx-hair)] bg-[var(--cx-surface)] px-3.5 text-[12.5px] font-medium text-ink-300 transition-colors hover:bg-[var(--cx-surface-2)] hover:text-ink-100"
             onClick={props.onOpenWizard}
             title="重看新手向导"
             aria-label="重看新手向导"
             data-shot="home-wizard"
           >
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-              <circle cx="6" cy="12" r="1.6" />
-              <circle cx="12" cy="12" r="1.6" />
-              <circle cx="18" cy="12" r="1.6" />
+            <svg
+              width="15"
+              height="15"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <circle cx="12" cy="12" r="9" />
+              <path d="M9.6 9.4a2.5 2.5 0 0 1 4.8.9c0 1.6-2.4 2.1-2.4 3.4" />
+              <path d="M12 17.2h.01" />
             </svg>
+            <span>新手向导</span>
           </button>
           <button
             type="button"

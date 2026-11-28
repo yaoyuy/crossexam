@@ -1,10 +1,16 @@
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { IMPORT_ACCEPT } from '../api.ts';
-import type { ContractView, LlmMode } from '../api.ts';
+import {
+  BUILTIN_PROVIDER_PRESETS,
+  fetchProviders,
+  IMPORT_ACCEPT,
+  saveProviderConfig,
+} from '../api.ts';
+import type { ContractView, LlmMode, ProviderPreset } from '../api.ts';
 import { budgetText, digestText } from '../contract.ts';
 import { emptyJd, filledJds, jdDraftProblem, MAX_JDS } from '../jds.ts';
 import type { JdDraft } from '../jds.ts';
+import { maskResumePrivacy } from '../privacy.ts';
 import { Note, PageHead, SectionCard } from './Bits.tsx';
 import { Icon } from './Icon.tsx';
 
@@ -101,6 +107,92 @@ export function IntakePanel(props: {
   const fileRef = useRef<HTMLInputElement>(null);
   const jdFileRef = useRef<HTMLInputElement>(null);
 
+  // F04 隐私脱敏盾：纯前端内存备份，点击一键脱敏 / 还原原文，不落盘
+  const [rawResumeBackup, setRawResumeBackup] = useState<string | null>(null);
+  const [privacyNote, setPrivacyNote] = useState<string | null>(null);
+
+  // F04 多模型自定义端点面板：默认折叠，仅在用户展开时才请求 GET /api/providers（优雅回退内置预设）
+  const [providerOpen, setProviderOpen] = useState(false);
+  const [providerPresets, setProviderPresets] = useState<ProviderPreset[]>(BUILTIN_PROVIDER_PRESETS);
+  const [providerLoaded, setProviderLoaded] = useState(false);
+  const [providerId, setProviderId] = useState<string>('deepseek');
+  const [providerBaseUrl, setProviderBaseUrl] = useState<string>(BUILTIN_PROVIDER_PRESETS[0]?.baseUrl ?? '');
+  const [providerApiKey, setProviderApiKey] = useState<string>('');
+  const [providerModel, setProviderModel] = useState<string>(BUILTIN_PROVIDER_PRESETS[0]?.defaultModel ?? '');
+  const [providerBusy, setProviderBusy] = useState(false);
+  const [providerMsg, setProviderMsg] = useState<{ tone: 'ok' | 'warn'; text: string } | null>(null);
+
+  const handleTogglePrivacy = () => {
+    if (rawResumeBackup !== null) {
+      props.onDraftChange({ resumeText: rawResumeBackup });
+      setRawResumeBackup(null);
+      setPrivacyNote('已还原为脱敏前的简历原文。');
+      return;
+    }
+    const res = maskResumePrivacy(draft.resumeText);
+    if (res.count === 0) {
+      setPrivacyNote('未在简历正文中检测到手机号、邮箱或 18 位身份证号。');
+      return;
+    }
+    setRawResumeBackup(draft.resumeText);
+    props.onDraftChange({ resumeText: res.masked });
+    setPrivacyNote(
+      '已在内存中脱敏 ' +
+        String(res.count) +
+        ' 处敏感信息（手机 ' +
+        String(res.phones) +
+        ' / 邮箱 ' +
+        String(res.emails) +
+        ' / 证件 ' +
+        String(res.ids) +
+        '），不落盘，随时可还原。',
+    );
+  };
+
+  const handleToggleProviderPanel = () => {
+    const next = !providerOpen;
+    setProviderOpen(next);
+    if (next && !providerLoaded) {
+      setProviderLoaded(true);
+      void fetchProviders().then((res) => {
+        setProviderPresets(res.presets);
+        if (res.active?.providerId !== undefined) setProviderId(res.active.providerId);
+        if (res.active?.baseUrl !== undefined && res.active.baseUrl !== '') setProviderBaseUrl(res.active.baseUrl);
+        if (res.active?.model !== undefined && res.active.model !== '') setProviderModel(res.active.model);
+      });
+    }
+  };
+
+  const handleSelectPreset = (preset: ProviderPreset) => {
+    setProviderId(preset.id);
+    if (preset.baseUrl !== '') setProviderBaseUrl(preset.baseUrl);
+    if (preset.defaultModel !== '') {
+      setProviderModel(preset.defaultModel);
+      props.onRunModelChange(preset.defaultModel);
+    }
+    setProviderMsg(null);
+  };
+
+  const handleSaveProvider = async () => {
+    const baseUrl = providerBaseUrl.trim();
+    const model = providerModel.trim();
+    if (baseUrl === '' || model === '') {
+      setProviderMsg({ tone: 'warn', text: '请先填写 Base URL 和 Model 名称。' });
+      return;
+    }
+    setProviderBusy(true);
+    setProviderMsg(null);
+    const result = await saveProviderConfig({
+      providerId,
+      baseUrl,
+      apiKey: providerApiKey.trim(),
+      model,
+    });
+    setProviderBusy(false);
+    props.onRunModelChange(model);
+    setProviderMsg({ tone: result.ok ? 'ok' : 'warn', text: result.message });
+  };
+
   // JD 列表的增删改都在这里算好一次，投料台不需要上层为它多长三个回调
   const setJds = (next: JdDraft[]) => props.onDraftChange({ jds: next });
   const changeJd = (index: number, patch: Partial<JdDraft>) =>
@@ -157,6 +249,20 @@ export function IntakePanel(props: {
             <span className="text-[11px] text-ink-400">{draft.resumeText.length} 字</span>
             <button
               type="button"
+              data-shot="privacy-mask"
+              title="一键在内存中将手机号、邮箱、身份证号替换为 [手机1]/[邮箱1]/[证件1]，支持随时还原"
+              className={
+                'btn btn-quiet px-2 py-1 text-[11.5px] ' +
+                (rawResumeBackup !== null ? 'text-mint-400' : '')
+              }
+              disabled={props.busy || (rawResumeBackup === null && draft.resumeText.trim().length === 0)}
+              onClick={handleTogglePrivacy}
+            >
+              <Icon name="shield" size={13} />
+              {rawResumeBackup !== null ? '还原原文' : '隐私脱敏'}
+            </button>
+            <button
+              type="button"
               data-shot="import"
               title={'支持 ' + IMPORT_ACCEPT + '，单个文件不超过 8 MB；文件只在本机解析，不入库'}
               className="btn btn-quiet px-2 py-1 text-[11.5px]"
@@ -177,9 +283,18 @@ export function IntakePanel(props: {
               rows={7}
               value={draft.resumeText}
               placeholder="把简历正文贴进来，或点右上角「从文件导入」选一份 PDF / Word。所有提问与判定都会被锚定到这里的原文区间。"
-              onChange={(event) => props.onDraftChange({ resumeText: event.target.value })}
+              onChange={(event) => {
+                if (rawResumeBackup !== null) setRawResumeBackup(null);
+                setPrivacyNote(null);
+                props.onDraftChange({ resumeText: event.target.value });
+              }}
             />
           </label>
+          {privacyNote === null ? null : (
+            <p data-shot="privacy-note" className="text-[11px] leading-relaxed text-mint-400">
+              {privacyNote}
+            </p>
+          )}
           <input
             ref={fileRef}
             data-shot="import-file"
@@ -431,6 +546,117 @@ export function IntakePanel(props: {
                 )}
               </label>
             )}
+
+            {/* F04 多模型自定义端点入口（仅驻留进程内存，零费用可随时切换） */}
+            <div className="mt-1 flex flex-col gap-2">
+              <button
+                type="button"
+                data-shot="provider-toggle"
+                aria-expanded={providerOpen}
+                onClick={handleToggleProviderPanel}
+                className="inline-flex cursor-pointer items-center gap-1.5 self-start text-[11.5px] font-medium text-ink-300 transition-colors hover:text-ink-100"
+              >
+                <Icon name={providerOpen ? 'chevron-down' : 'chevron-right'} size={13} className="text-ink-500" />
+                <span>导入 / 切换其他模型接口（DeepSeek / Qwen / GLM / Kimi / Ollama / vLLM）</span>
+              </button>
+
+              {providerOpen ? (
+                <div
+                  data-shot="provider-panel"
+                  className="flex flex-col gap-2.5 rounded-[12px] border border-[var(--cx-hair-strong)] bg-[var(--cx-surface-subtle)] p-3"
+                >
+                  <div className="flex flex-wrap gap-1.5">
+                    {providerPresets.map((preset) => {
+                      const active = providerId === preset.id;
+                      return (
+                        <button
+                          key={preset.id}
+                          type="button"
+                          data-shot={'provider-preset-' + preset.id}
+                          title={preset.hint ?? preset.baseUrl}
+                          onClick={() => handleSelectPreset(preset)}
+                          className={
+                            'chip cursor-pointer ' +
+                            (active
+                              ? 'border-ember-500/60 bg-[var(--cx-ember-bg)] text-ember-400'
+                              : 'hover:border-ink-500 hover:text-ink-100')
+                          }
+                        >
+                          {preset.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <div className="grid gap-2 sm:grid-cols-3">
+                    <label className="flex flex-col gap-1">
+                      <span className="text-[11px] text-ink-400">Base URL</span>
+                      <input
+                        type="url"
+                        data-shot="provider-base-url"
+                        className="field"
+                        value={providerBaseUrl}
+                        placeholder="https://api.deepseek.com/v1"
+                        onChange={(event) => setProviderBaseUrl(event.target.value)}
+                      />
+                    </label>
+                    <label className="flex flex-col gap-1">
+                      <span className="text-[11px] text-ink-400">
+                        API Key{providerPresets.find((p) => p.id === providerId)?.keyOptional ? '（本地可留空）' : ''}
+                      </span>
+                      <input
+                        type="password"
+                        data-shot="provider-api-key"
+                        className="field"
+                        value={providerApiKey}
+                        placeholder="仅驻留进程内存，不写盘"
+                        autoComplete="off"
+                        onChange={(event) => setProviderApiKey(event.target.value)}
+                      />
+                    </label>
+                    <label className="flex flex-col gap-1">
+                      <span className="text-[11px] text-ink-400">Model</span>
+                      <input
+                        type="text"
+                        data-shot="provider-model"
+                        className="field"
+                        value={providerModel}
+                        placeholder="deepseek-chat"
+                        onChange={(event) => setProviderModel(event.target.value)}
+                      />
+                    </label>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      data-shot="provider-save"
+                      disabled={providerBusy}
+                      onClick={() => void handleSaveProvider()}
+                      className="btn px-3 py-1.5 text-[12px]"
+                    >
+                      <Icon name="check" size={13} />
+                      {providerBusy ? '应用中…' : '应用接口配置（仅驻留内存）'}
+                    </button>
+                    <span className="text-[11px] text-ink-400">
+                      密钥仅保存在服务端当前进程内存中，重启即清空，不写入数据库或硬盘。
+                    </span>
+                  </div>
+
+                  {providerMsg === null ? null : (
+                    <p
+                      data-shot="provider-msg"
+                      className={
+                        'text-[11.5px] leading-relaxed ' +
+                        (providerMsg.tone === 'ok' ? 'text-mint-400' : 'text-amber-ink')
+                      }
+                    >
+                      {providerMsg.text}
+                    </p>
+                  )}
+                </div>
+              ) : null}
+            </div>
           </div>
 
           <hr className="divider" />

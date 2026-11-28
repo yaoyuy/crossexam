@@ -113,6 +113,7 @@ export function StageRail(props: {
   const state = props.state;
   const [openContract, setOpenContract] = useState<string | null>(null);
   const [openPrompt, setOpenPrompt] = useState<string | null>(null);
+  const [auditOpen, setAuditOpen] = useState(false);
   const progress = progressOf(state);
   const counts = verdictCounts(state);
   const plan = shortfallOf(state);
@@ -130,6 +131,35 @@ export function StageRail(props: {
     return { name: view.contract.persona.name, blurb: view.contract.persona.blurb };
   };
   const running = state.phase === 'running';
+
+  // F11 意图闸门实时拦截审计统计（L1–L4 程序级护栏）
+  const droppedCitations: { source: string; quote: string }[] = [];
+  const adjustedVerdicts: { claimId: string; reason: string }[] = [];
+  for (const item of state.claims) {
+    for (const pv of item.probes) {
+      if (pv.answer !== null && pv.answer.droppedCitations.length > 0) {
+        for (const quote of pv.answer.droppedCitations) {
+          droppedCitations.push({ source: pv.probe.id + ' 作答', quote });
+        }
+      }
+    }
+    if (item.verdict !== null) {
+      for (const quote of item.verdict.droppedEvidence) {
+        droppedCitations.push({ source: item.claim.id + ' 判定', quote });
+      }
+      if (item.verdict.adjusted) {
+        adjustedVerdicts.push({
+          claimId: item.claim.id,
+          reason: item.verdict.adjustmentReason ?? '程序按硬规则降级',
+        });
+      }
+    }
+  }
+  const gateTotal =
+    state.rejectedClaims.length +
+    state.rejectedProbes.length +
+    droppedCitations.length +
+    adjustedVerdicts.length;
 
   return (
     <Pane
@@ -540,6 +570,102 @@ export function StageRail(props: {
       )}
 
       <ErrorNotes errors={state.errors} />
+
+      {/* ---------- F11 意图闸门实时拦截审计抽屉（默认折叠） ---------- */}
+      <div
+        className="flex flex-col rounded-[10px] border border-[var(--cx-hair)] bg-[var(--cx-surface-subtle)]"
+        data-shot="gate-audit"
+      >
+        <button
+          type="button"
+          aria-expanded={auditOpen}
+          data-shot="gate-audit-toggle"
+          onClick={() => setAuditOpen((prev) => !prev)}
+          className="flex w-full cursor-pointer items-center justify-between gap-2 px-2.5 py-2 text-left"
+        >
+          <span className="flex min-w-0 items-center gap-1.5 text-[11.5px] font-semibold text-ink-200">
+            <Icon name="shield" size={12} className={gateTotal > 0 ? 'text-amber-ink' : 'text-ink-400'} />
+            <span className="truncate">意图闸门审计</span>
+          </span>
+          <span className="flex shrink-0 items-center gap-1.5">
+            <Badge tone={gateTotal > 0 ? 'warn' : 'muted'}>
+              {gateTotal > 0 ? '拦截 ' + String(gateTotal) + ' 项' : '0 项拦截'}
+            </Badge>
+            <Icon name={auditOpen ? 'chevron-down' : 'chevron-right'} size={13} className="text-ink-500" />
+          </span>
+        </button>
+        {auditOpen ? (
+          <div className="flex flex-col gap-2.5 border-t border-[var(--cx-hair)] px-2.5 py-2.5 text-[11px]">
+            <div className="grid grid-cols-2 gap-1.5">
+              <div className="rounded-md bg-[var(--cx-surface)] px-2 py-1.5">
+                <span className="block text-[10px] text-ink-400">L1 拦截主张</span>
+                <strong className="font-mono text-[13px] text-ink-100">{String(state.rejectedClaims.length)}</strong>
+              </div>
+              <div className="rounded-md bg-[var(--cx-surface)] px-2 py-1.5">
+                <span className="block text-[10px] text-ink-400">L2 拦截追问</span>
+                <strong className="font-mono text-[13px] text-ink-100">{String(state.rejectedProbes.length)}</strong>
+              </div>
+              <div className="rounded-md bg-[var(--cx-surface)] px-2 py-1.5">
+                <span className="block text-[10px] text-ink-400">L3 丢弃编造引文</span>
+                <strong className="font-mono text-[13px] text-ink-100">{String(droppedCitations.length)}</strong>
+              </div>
+              <div className="rounded-md bg-[var(--cx-surface)] px-2 py-1.5">
+                <span className="block text-[10px] text-ink-400">L4 程序降级判定</span>
+                <strong className="font-mono text-[13px] text-ink-100">{String(adjustedVerdicts.length)}</strong>
+              </div>
+            </div>
+
+            {gateTotal === 0 ? (
+              <p className="leading-relaxed text-ink-400">
+                当前会话尚未触发拦截：L1–L4 程序闸门全程实时监测主张锚定、追问预算、反编造引文与确定性判定降级。
+              </p>
+            ) : (
+              <div className="flex flex-col gap-2">
+                {state.rejectedClaims.length === 0 ? null : (
+                  <div className="flex flex-col gap-1">
+                    <span className="font-semibold text-rose-ink">L1 被拦截主张（{String(state.rejectedClaims.length)}）</span>
+                    {state.rejectedClaims.map((rc, idx) => (
+                      <p key={String(idx) + rc.quote} className="leading-relaxed text-ink-300">
+                        · {rc.text}（{rc.reason}）
+                      </p>
+                    ))}
+                  </div>
+                )}
+                {state.rejectedProbes.length === 0 ? null : (
+                  <div className="flex flex-col gap-1">
+                    <span className="font-semibold text-amber-ink">L2 被拦截追问（{String(state.rejectedProbes.length)}）</span>
+                    {state.rejectedProbes.map((rp, idx) => (
+                      <p key={String(idx) + rp.question} className="leading-relaxed text-ink-300">
+                        · {rp.question}（{rp.reason}）
+                      </p>
+                    ))}
+                  </div>
+                )}
+                {droppedCitations.length === 0 ? null : (
+                  <div className="flex flex-col gap-1">
+                    <span className="font-semibold text-amber-ink">L3 丢弃编造引文（{String(droppedCitations.length)}）</span>
+                    {droppedCitations.map((dc, idx) => (
+                      <p key={String(idx) + dc.quote} className="leading-relaxed text-ink-300">
+                        · [{dc.source}] 「{dc.quote}」在简历原文中查无实据
+                      </p>
+                    ))}
+                  </div>
+                )}
+                {adjustedVerdicts.length === 0 ? null : (
+                  <div className="flex flex-col gap-1">
+                    <span className="font-semibold text-ember-400">L4 程序降级判定（{String(adjustedVerdicts.length)}）</span>
+                    {adjustedVerdicts.map((av) => (
+                      <p key={av.claimId} className="leading-relaxed text-ink-300">
+                        · {av.claimId}：{av.reason}
+                      </p>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        ) : null}
+      </div>
 
       {props.health === null ? null : (
         <p className="mt-auto flex items-center gap-1.5 border-t border-[var(--cx-hair)] pt-2.5 text-[11px] leading-relaxed text-ink-400">

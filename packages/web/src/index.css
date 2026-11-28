@@ -12,7 +12,7 @@
   --color-ink-800: #eae8e3;
   --color-ink-700: #dcd9d0;
   --color-ink-600: #c2bdb4;
-  --color-ink-500: #86868b;
+  --color-ink-500: #6e6e73;
   --color-ink-400: #6e6e73;
   --color-ink-300: #515154;
   --color-ink-200: #3a3a3c;
@@ -394,6 +394,25 @@ mark.anchor-revised {
   box-shadow: 0 0 0 1px color-mix(in oklab, var(--cx-ok-fg) 32%, transparent);
 }
 
+.anchor-pulse {
+  animation: cx-anchor-pulse 1.2s cubic-bezier(0.22, 1, 0.36, 1) 1;
+}
+
+@keyframes cx-anchor-pulse {
+  0% {
+    background: color-mix(in oklab, var(--color-ember-500) 44%, transparent);
+    box-shadow: 0 0 0 4px color-mix(in oklab, var(--color-ember-500) 28%, transparent);
+  }
+  45% {
+    background: color-mix(in oklab, var(--color-ember-500) 32%, transparent);
+    box-shadow: 0 0 0 2px color-mix(in oklab, var(--color-ember-500) 22%, transparent);
+  }
+  100% {
+    background: color-mix(in oklab, var(--color-ember-500) 24%, transparent);
+    box-shadow: 0 0 0 1px color-mix(in oklab, var(--color-ember-500) 40%, transparent);
+  }
+}
+
 /* ---------- 按钮与输入框 ---------- */
 .btn {
   display: inline-flex;
@@ -525,7 +544,8 @@ mark.anchor-revised {
 @media (prefers-reduced-motion: reduce) {
   .card-in,
   .pulse-dot,
-  .dots span {
+  .dots span,
+  .anchor-pulse {
     animation: none;
   }
 }
