@@ -1,4 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  LEVEL_CALIBRATION_PROFILES,
+  pickPressureFollowUp,
+} from '@crossexam/shared/calibration.ts';
+import { evaluateDiscreteRubric } from '@crossexam/shared/discreteRubric.ts';
+import type {
+  DimensionEvaluation,
+  DiscreteRubricResult,
+} from '@crossexam/shared/discreteRubric.ts';
+import type { CareerLevel, RubricStatus } from '@crossexam/shared/catalog/schema.ts';
 import { submitPractice } from '../../api.ts';
 import type { PracticeLevel, PracticeResult } from '../../api.ts';
 import type { ClaimView } from '../../state.ts';
@@ -21,10 +31,13 @@ interface PracticeRecord {
   id: string;
   sourceLabel: string;
   question: string;
+  level: CareerLevel;
+  pressureMode: boolean;
   durationSec: number;
   usedSec: number;
   answer: string;
   result: PracticeResult;
+  rubric: DiscreteRubricResult;
   viaServer: boolean;
   timestamp: string;
 }
@@ -113,6 +126,35 @@ const PRESET_QUESTIONS: PresetQuestion[] = [
 ];
 
 const DURATIONS = [60, 90, 120] as const;
+const PRESSURE_DURATION_SEC = 45;
+
+const CAREER_LEVEL_TABS: { level: CareerLevel; label: string }[] = [
+  { level: 'campus', label: '校招/初级' },
+  { level: 'ic', label: '社招进阶' },
+  { level: 'senior', label: '资深管理' },
+];
+
+const RUBRIC_DIM_TITLES: Record<DimensionEvaluation['dimension'], { code: string; name: string }> = {
+  ownershipD: { code: 'D', name: '归属清晰度' },
+  evidenceE: { code: 'E', name: '量化证据' },
+  tradeoffL: { code: 'L', name: '取舍边界' },
+};
+
+function rubricStatusMeta(status: RubricStatus): { label: string; code: string; badgeClass: string } {
+  if (status === 'strong') {
+    return { label: '扎实过关', code: 'strong', badgeClass: 'badge-solid' };
+  }
+  if (status === 'partial') {
+    return { label: '部分成立', code: 'partial', badgeClass: 'badge-sky' };
+  }
+  if (status === 'weak') {
+    return { label: '支撑偏弱', code: 'weak', badgeClass: 'badge-warn' };
+  }
+  if (status === 'unknown') {
+    return { label: '缺证据 (unknown)', code: 'unknown', badgeClass: 'badge-danger' };
+  }
+  return { label: '未提及 (null)', code: 'null', badgeClass: 'badge-muted' };
+}
 
 function detectStar(answer: string): { s: boolean; t: boolean; a: boolean; r: boolean } {
   const text = answer.trim();
@@ -198,19 +240,33 @@ export default function PracticeStudioPage(props: PracticeStudioPageProps) {
     hasClaims ? (props.claims[0]?.claim.id ?? PRESET_QUESTIONS[0]!.id) : PRESET_QUESTIONS[0]!.id,
   );
 
-  const [durationSec, setDurationSec] = useState<60 | 90 | 120>(60);
+  // 三档职级校准 + 压力面试模式
+  const [careerLevel, setCareerLevel] = useState<CareerLevel>('ic');
+  const [pressureMode, setPressureMode] = useState<boolean>(false);
+  const [pressurePrompt, setPressurePrompt] = useState<string | null>(null);
+  const [pressureSeed, setPressureSeed] = useState<number>(0);
+
+  const [durationSec, setDurationSec] = useState<number>(60);
   const [remainingSec, setRemainingSec] = useState<number>(60);
   const [running, setRunning] = useState<boolean>(false);
 
   const [answer, setAnswer] = useState<string>('');
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
-  const [latestResult, setLatestResult] = useState<{ result: PracticeResult; viaServer: boolean } | null>(null);
+  const [latestResult, setLatestResult] = useState<{
+    result: PracticeResult;
+    rubric: DiscreteRubricResult;
+    answerSnapshot: string;
+    viaServer: boolean;
+  } | null>(null);
+  const [focusedDim, setFocusedDim] = useState<DimensionEvaluation['dimension'] | null>(null);
   const [records, setRecords] = useState<PracticeRecord[]>([]);
 
   const speechCtor = useMemo(() => getSpeechCtor(), []);
   const [listening, setListening] = useState<boolean>(false);
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
+
+  const profile = LEVEL_CALIBRATION_PROFILES[careerLevel];
 
   useEffect(() => {
     if (!running) return;
@@ -218,13 +274,20 @@ export default function PracticeStudioPage(props: PracticeStudioPageProps) {
       setRemainingSec((prev) => {
         if (prev <= 1) {
           setRunning(false);
+          if (pressureMode) {
+            setPressureSeed((s) => {
+              const next = s + 1;
+              setPressurePrompt(pickPressureFollowUp(careerLevel, `${selectedId}-timeout-${next}`));
+              return next;
+            });
+          }
           return 0;
         }
         return prev - 1;
       });
     }, 1000);
     return () => window.clearInterval(timer);
-  }, [running]);
+  }, [running, pressureMode, careerLevel, selectedId]);
 
   useEffect(() => {
     return () => {
@@ -247,8 +310,25 @@ export default function PracticeStudioPage(props: PracticeStudioPageProps) {
 
   const star = useMemo(() => detectStar(answer), [answer]);
 
+  const handleTogglePressureMode = () => {
+    setPressureMode((prev) => {
+      const next = !prev;
+      setRunning(false);
+      setPressurePrompt(null);
+      if (next) {
+        setDurationSec(PRESSURE_DURATION_SEC);
+        setRemainingSec(PRESSURE_DURATION_SEC);
+      } else {
+        setDurationSec(60);
+        setRemainingSec(60);
+      }
+      return next;
+    });
+  };
+
   const handleSelectDuration = (sec: 60 | 90 | 120) => {
     setRunning(false);
+    setPressureMode(false);
     setDurationSec(sec);
     setRemainingSec(sec);
   };
@@ -323,16 +403,29 @@ export default function PracticeStudioPage(props: PracticeStudioPageProps) {
         result = localHeuristicScore(id, clean, hints);
       }
 
-      setLatestResult({ result, viaServer });
+      const rubric = evaluateDiscreteRubric(clean, questionTitle, careerLevel);
+
+      setLatestResult({ result, rubric, answerSnapshot: clean, viaServer });
+      setFocusedDim(null);
+
+      if (pressureMode) {
+        const nextSeed = pressureSeed + 1;
+        setPressureSeed(nextSeed);
+        setPressurePrompt(pickPressureFollowUp(careerLevel, `${selectedId}-submit-${nextSeed}`));
+      }
+
       setRecords((prev) => [
         {
           id: 'rec-' + String(Date.now()),
           sourceLabel: activeClaim !== null ? '会话主张 ' + activeClaim.claim.id : activePreset?.tag ?? '内置题',
           question: questionTitle,
+          level: careerLevel,
+          pressureMode,
           durationSec,
           usedSec,
           answer: clean,
           result,
+          rubric,
           viaServer,
           timestamp: new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
         },
@@ -345,77 +438,172 @@ export default function PracticeStudioPage(props: PracticeStudioPageProps) {
     }
   };
 
-  // SVG 圆形倒计时器参数
   const radius = 42;
   const circumference = 2 * Math.PI * radius;
-  const progress = remainingSec / durationSec;
+  const progress = durationSec > 0 ? remainingSec / durationSec : 0;
   const dashOffset = circumference * (1 - progress);
   const urgent = remainingSec <= 15 && remainingSec > 0;
 
+  const rubricDims: DimensionEvaluation[] = latestResult
+    ? [latestResult.rubric.ownershipD, latestResult.rubric.evidenceE, latestResult.rubric.tradeoffL]
+    : [];
+
+  const highlightedSentenceIndices = useMemo(() => {
+    const map = new Map<number, string[]>();
+    if (!latestResult) return map;
+    for (const dim of [latestResult.rubric.ownershipD, latestResult.rubric.evidenceE, latestResult.rubric.tradeoffL]) {
+      if (focusedDim !== null && dim.dimension !== focusedDim) continue;
+      if (dim.evidenceSpan) {
+        const list = map.get(dim.evidenceSpan.sentenceIndex) ?? [];
+        list.push(RUBRIC_DIM_TITLES[dim.dimension].code);
+        map.set(dim.evidenceSpan.sentenceIndex, list);
+      }
+    }
+    return map;
+  }, [latestResult, focusedDim]);
+
   return (
-    <div className="mx-auto flex w-full max-w-[1280px] flex-col gap-5" data-tool-page="practice">
-      <header className="card flex flex-wrap items-center justify-between gap-4 p-5">
-        <div className="flex items-start gap-3">
-          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[12px] bg-[var(--cx-ember-bg)] text-ember-500">
-            <Icon name="play" size={20} />
-          </span>
-          <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-[18px] font-semibold tracking-tight text-ink-100">口述演练室</h1>
-              <span className="badge badge-solid">限时倒计时 · STAR 实时检测 · 零费用评分</span>
+    <div className="mx-auto flex w-full max-w-[1320px] flex-col gap-5" data-tool-page="practice">
+      {/* 顶栏：标题 + 三档职级分段切换 + 压力面试模式开关 */}
+      <header className="card flex flex-col gap-4 p-5">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-start gap-3">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[12px] bg-[var(--cx-ember-bg)] text-ember-500">
+              <Icon name="play" size={20} />
+            </span>
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="text-[18px] font-semibold tracking-tight text-ink-100">
+                  口述演练室 · 离散三维 Rubric
+                </h1>
+                <span className="badge badge-solid">三档职级校准 · 压力面试 · 零费用</span>
+              </div>
+              <p className="mt-1 text-[13px] text-ink-400">
+                {profile.description}
+              </p>
             </div>
-            <p className="mt-1 text-[13px] text-ink-400">
-              挑一条当前会话主张或内置高频大厂犀利题，在 60s / 90s / 120s 内完成结构化口述并即时打分。
-            </p>
+          </div>
+
+          <div className="flex items-center gap-1.5 rounded-[12px] bg-[var(--cx-surface-2)] p-1">
+            <button
+              type="button"
+              disabled={!hasClaims}
+              onClick={() => {
+                if (!hasClaims) return;
+                setSourceMode('claims');
+                setSelectedId(props.claims[0]!.claim.id);
+                setLatestResult(null);
+                setPressurePrompt(null);
+              }}
+              className={
+                'cursor-pointer rounded-[9px] px-3 py-1.5 text-[12.5px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-45 ' +
+                (sourceMode === 'claims' ? 'bg-[var(--cx-surface)] text-ink-100 shadow-xs' : 'text-ink-400')
+              }
+            >
+              当前会话主张 ({props.claims.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setSourceMode('presets');
+                setSelectedId(PRESET_QUESTIONS[0]!.id);
+                setLatestResult(null);
+                setPressurePrompt(null);
+              }}
+              className={
+                'cursor-pointer rounded-[9px] px-3 py-1.5 text-[12.5px] font-medium transition-colors ' +
+                (sourceMode === 'presets' ? 'bg-[var(--cx-surface)] text-ink-100 shadow-xs' : 'text-ink-400')
+              }
+            >
+              内置 8 道高频大厂题
+            </button>
           </div>
         </div>
-        <div className="flex items-center gap-1.5 rounded-[12px] bg-[var(--cx-surface-2)] p-1">
+
+        {/* 职级校准控制条 + 压力面试模式开关 */}
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--cx-hair)] pt-3.5">
+          <div className="flex flex-wrap items-center gap-3">
+            <div
+              role="radiogroup"
+              aria-label="三档职级校准"
+              className="inline-flex items-center rounded-[11px] bg-[var(--cx-surface-2)] p-1"
+            >
+              {CAREER_LEVEL_TABS.map((tab) => {
+                const active = careerLevel === tab.level;
+                return (
+                  <button
+                    key={tab.level}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    onClick={() => {
+                      setCareerLevel(tab.level);
+                      setPressurePrompt(null);
+                    }}
+                    className={
+                      'cursor-pointer rounded-[8px] px-3 py-1 text-[12.5px] font-medium transition-all ' +
+                      (active
+                        ? 'bg-[var(--cx-surface)] text-ink-100 shadow-xs'
+                        : 'text-ink-400 hover:text-ink-100')
+                    }
+                  >
+                    {tab.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            <span className="font-mono text-[11.5px] text-ink-400 tabular-nums">
+              及格线 {profile.passScore} 分 · 权重 D {Math.round(profile.rubricWeights.ownershipD * 100)}% / E{' '}
+              {Math.round(profile.rubricWeights.evidenceE * 100)}% / L{' '}
+              {Math.round(profile.rubricWeights.tradeoffL * 100)}%
+            </span>
+          </div>
+
+          {/* 压力面试模式开关 */}
           <button
             type="button"
-            disabled={!hasClaims}
-            onClick={() => {
-              if (!hasClaims) return;
-              setSourceMode('claims');
-              setSelectedId(props.claims[0]!.claim.id);
-              setLatestResult(null);
-            }}
+            role="switch"
+            aria-checked={pressureMode}
+            onClick={handleTogglePressureMode}
             className={
-              'cursor-pointer rounded-[9px] px-3 py-1.5 text-[12.5px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-45 ' +
-              (sourceMode === 'claims' ? 'bg-[var(--cx-surface)] text-ink-100 shadow-xs' : 'text-ink-400')
+              'inline-flex cursor-pointer items-center gap-2.5 rounded-full border px-3.5 py-1.5 text-[12.5px] font-medium transition-colors ' +
+              (pressureMode
+                ? 'border-rose-ink/40 bg-[var(--cx-err-bg)] text-[var(--cx-err-fg)]'
+                : 'border-[var(--cx-hair)] bg-[var(--cx-surface-subtle)] text-ink-200 hover:bg-[var(--cx-surface-2)]')
             }
           >
-            当前会话主张 ({props.claims.length})
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setSourceMode('presets');
-              setSelectedId(PRESET_QUESTIONS[0]!.id);
-              setLatestResult(null);
-            }}
-            className={
-              'cursor-pointer rounded-[9px] px-3 py-1.5 text-[12.5px] font-medium transition-colors ' +
-              (sourceMode === 'presets' ? 'bg-[var(--cx-surface)] text-ink-100 shadow-xs' : 'text-ink-400')
-            }
-          >
-            内置 8 道高频大厂题
+            <span
+              className={
+                'relative inline-flex h-4 w-7 items-center rounded-full transition-colors ' +
+                (pressureMode ? 'bg-rose-ink' : 'bg-[var(--cx-hair-strong)]')
+              }
+            >
+              <span
+                className={
+                  'inline-block h-3 w-3 rounded-full bg-white transition-transform ' +
+                  (pressureMode ? 'translate-x-3.5' : 'translate-x-0.5')
+                }
+              />
+            </span>
+            <span>压力面试模式（45s · 隐藏提示 · 高压补刀）</span>
           </button>
         </div>
       </header>
 
-      <div className="grid gap-5 lg:grid-cols-[320px_minmax(0,1fr)]">
+      <div className="grid gap-5 lg:grid-cols-[310px_minmax(0,1fr)]">
         {/* 左栏：题目列表 */}
         <aside className="card flex flex-col gap-2.5 p-4">
           <div className="flex items-center justify-between">
             <h2 className="text-[13.5px] font-semibold text-ink-100">
               {sourceMode === 'claims' ? '本场质询主张' : '高频大厂犀利题'}
             </h2>
-            <span className="font-mono text-[11px] text-ink-400">
+            <span className="font-mono text-[11px] text-ink-400 tabular-nums">
               {sourceMode === 'claims' ? props.claims.length : PRESET_QUESTIONS.length} 题
             </span>
           </div>
 
-          <div className="flex max-h-[540px] flex-col gap-2 overflow-y-auto pr-1">
+          <div className="flex max-h-[560px] flex-col gap-2 overflow-y-auto pr-1">
             {sourceMode === 'claims'
               ? props.claims.map((item) => {
                   const selected = activeClaim?.claim.id === item.claim.id;
@@ -426,6 +614,7 @@ export default function PracticeStudioPage(props: PracticeStudioPageProps) {
                       onClick={() => {
                         setSelectedId(item.claim.id);
                         setLatestResult(null);
+                        setPressurePrompt(null);
                       }}
                       className={
                         'cursor-pointer rounded-[12px] border p-3 text-left transition-all ' +
@@ -453,6 +642,7 @@ export default function PracticeStudioPage(props: PracticeStudioPageProps) {
                       onClick={() => {
                         setSelectedId(q.id);
                         setLatestResult(null);
+                        setPressurePrompt(null);
                       }}
                       className={
                         'cursor-pointer rounded-[12px] border p-3 text-left transition-all ' +
@@ -469,25 +659,37 @@ export default function PracticeStudioPage(props: PracticeStudioPageProps) {
           </div>
         </aside>
 
-        {/* 右栏：倒计时 + 答题 + STAR + 评分结果 + 历史记录 */}
+        {/* 右栏：倒计时 + 答题 + 高压补刀 + 离散三维 Rubric 评分卡 + 历史记录 */}
         <section className="flex flex-col gap-4">
           <div className="card flex flex-col gap-4 p-5">
             {/* 当前题目 + SVG 圆形倒计时器 */}
             <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[var(--cx-hair)] pb-4">
               <div className="min-w-[220px] flex-1">
-                <span className="badge badge-sky">
-                  {activeClaim !== null
-                    ? '会话主张 · ' + activeClaim.claim.id
-                    : '高频题 · ' + (activePreset?.tag ?? '')}
-                </span>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="badge badge-sky">
+                    {activeClaim !== null
+                      ? '会话主张 · ' + activeClaim.claim.id
+                      : '高频题 · ' + (activePreset?.tag ?? '')}
+                  </span>
+                  <span className="badge badge-muted">{profile.label}</span>
+                  {pressureMode ? (
+                    <span className="badge badge-danger">压力模式 · 45s 隐藏提示</span>
+                  ) : null}
+                </div>
                 <h2 className="mt-2 text-[16px] font-semibold leading-snug text-ink-100">
                   {activeClaim !== null ? activeClaim.claim.text : activePreset?.title}
                 </h2>
-                <p className="mt-1.5 text-[12.5px] leading-relaxed text-ink-400">
-                  {activeClaim !== null
-                    ? activeClaim.probes[0]?.probe.question ?? '请用 STAR 结构在规定时间内讲清背景、个人贡献与可核查数据。'
-                    : activePreset?.prompt}
-                </p>
+                {pressureMode ? (
+                  <p className="mt-1.5 text-[12px] text-[var(--cx-err-fg)]">
+                    压力面试模式已隐藏答题提示词与聚焦要点，请在 45 秒内直接脱稿作答。
+                  </p>
+                ) : (
+                  <p className="mt-1.5 text-[12.5px] leading-relaxed text-ink-400">
+                    {activeClaim !== null
+                      ? activeClaim.probes[0]?.probe.question ?? '请用 STAR 结构在规定时间内讲清背景、个人贡献与可核查数据。'
+                      : activePreset?.prompt}
+                  </p>
+                )}
               </div>
 
               <div className="flex items-center gap-4">
@@ -506,7 +708,7 @@ export default function PracticeStudioPage(props: PracticeStudioPageProps) {
                       cy="52"
                       r={radius}
                       fill="none"
-                      stroke={urgent ? 'var(--color-rose-ink)' : 'var(--color-ember-500)'}
+                      stroke={urgent || pressureMode ? 'var(--color-rose-ink)' : 'var(--color-ember-500)'}
                       strokeWidth="7"
                       strokeLinecap="round"
                       strokeDasharray={circumference}
@@ -517,7 +719,7 @@ export default function PracticeStudioPage(props: PracticeStudioPageProps) {
                   <div className="absolute inset-0 flex flex-col items-center justify-center">
                     <span
                       className={
-                        'font-mono text-[22px] font-bold leading-none ' +
+                        'font-mono text-[22px] font-bold leading-none tabular-nums ' +
                         (urgent ? 'text-rose-ink' : 'text-ink-100')
                       }
                     >
@@ -529,21 +731,27 @@ export default function PracticeStudioPage(props: PracticeStudioPageProps) {
 
                 <div className="flex flex-col gap-2">
                   <div className="flex gap-1">
-                    {DURATIONS.map((sec) => (
-                      <button
-                        key={sec}
-                        type="button"
-                        onClick={() => handleSelectDuration(sec)}
-                        className={
-                          'cursor-pointer rounded-[8px] border px-2 py-1 font-mono text-[11.5px] ' +
-                          (durationSec === sec
-                            ? 'border-ember-500 bg-[var(--cx-ember-bg)] font-semibold text-ember-500'
-                            : 'border-[var(--cx-hair)] text-ink-400 hover:text-ink-100')
-                        }
-                      >
-                        {sec}s
-                      </button>
-                    ))}
+                    {pressureMode ? (
+                      <span className="rounded-[8px] border border-rose-ink bg-[var(--cx-err-bg)] px-2.5 py-1 font-mono text-[11.5px] font-semibold text-[var(--cx-err-fg)]">
+                        45s 压力限时
+                      </span>
+                    ) : (
+                      DURATIONS.map((sec) => (
+                        <button
+                          key={sec}
+                          type="button"
+                          onClick={() => handleSelectDuration(sec)}
+                          className={
+                            'cursor-pointer rounded-[8px] border px-2 py-1 font-mono text-[11.5px] ' +
+                            (durationSec === sec
+                              ? 'border-ember-500 bg-[var(--cx-ember-bg)] font-semibold text-ember-500'
+                              : 'border-[var(--cx-hair)] text-ink-400 hover:text-ink-100')
+                          }
+                        >
+                          {sec}s
+                        </button>
+                      ))
+                    )}
                   </div>
                   <div className="flex gap-1.5">
                     <button
@@ -564,32 +772,65 @@ export default function PracticeStudioPage(props: PracticeStudioPageProps) {
               </div>
             </div>
 
-            {/* STAR 四要素实时检测徽章 */}
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-[12px] font-medium text-ink-400">STAR 实时检测：</span>
-                {(
-                  [
-                    ['S', '情境背景', star.s],
-                    ['T', '任务目标', star.t],
-                    ['A', '个人行动', star.a],
-                    ['R', '量化结果', star.r],
-                  ] as const
-                ).map(([letter, label, hit]) => (
-                  <span
-                    key={letter}
-                    className={
-                      'inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11.5px] font-medium transition-colors ' +
-                      (hit
-                        ? 'bg-[var(--cx-ok-bg)] text-[var(--cx-ok-fg)]'
-                        : 'bg-[var(--cx-surface-2)] text-ink-400')
-                    }
-                  >
-                    <span className="font-mono font-bold">{letter}</span>
-                    <span>{label}</span>
+            {/* 压力面试模式：超时或提交后弹出的高压补刀追问 */}
+            {pressurePrompt !== null ? (
+              <div
+                role="alert"
+                className="flex flex-col gap-2 rounded-[14px] border border-rose-ink/35 bg-[var(--cx-err-bg)] p-4 text-[13px] text-[var(--cx-err-fg)]"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 font-semibold">
+                    <Icon name="zap" size={14} />
+                    面试官高压补刀追问（{profile.shortLabel}）
                   </span>
-                ))}
+                  <button
+                    type="button"
+                    className="btn btn-quiet bg-[var(--cx-surface)] py-0.5 text-[11.5px]"
+                    onClick={() => {
+                      const nextSeed = pressureSeed + 1;
+                      setPressureSeed(nextSeed);
+                      setPressurePrompt(pickPressureFollowUp(careerLevel, `${selectedId}-next-${nextSeed}`));
+                    }}
+                  >
+                    换一条补刀追问
+                  </button>
+                </div>
+                <p className="font-medium leading-relaxed text-ink-100">{pressurePrompt}</p>
               </div>
+            ) : null}
+
+            {/* STAR 四要素实时检测徽章（压力模式下隐藏提示） */}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              {pressureMode ? (
+                <span className="text-[12px] text-ink-400">
+                  压力模式：已关闭实时 STAR 提示灯，提交后统一输出三维离散 Rubric 诊断。
+                </span>
+              ) : (
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-[12px] font-medium text-ink-400">STAR 实时检测：</span>
+                  {(
+                    [
+                      ['S', '情境背景', star.s],
+                      ['T', '任务目标', star.t],
+                      ['A', '个人行动', star.a],
+                      ['R', '量化结果', star.r],
+                    ] as const
+                  ).map(([letter, label, hit]) => (
+                    <span
+                      key={letter}
+                      className={
+                        'inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11.5px] font-medium transition-colors ' +
+                        (hit
+                          ? 'bg-[var(--cx-ok-bg)] text-[var(--cx-ok-fg)]'
+                          : 'bg-[var(--cx-surface-2)] text-ink-400')
+                      }
+                    >
+                      <span className="font-mono font-bold">{letter}</span>
+                      <span>{label}</span>
+                    </span>
+                  ))}
+                </div>
+              )}
 
               {speechCtor !== null ? (
                 <button
@@ -608,7 +849,11 @@ export default function PracticeStudioPage(props: PracticeStudioPageProps) {
 
             <textarea
               className="field min-h-[145px] resize-y text-[13.5px] leading-relaxed"
-              placeholder="在此输入或口述你的回答… 提示：交代当时背景（S）、明确指标目标（T）、讲清个人动作与取舍（A）、落到前后对比数据（R）。"
+              placeholder={
+                pressureMode
+                  ? '计时开始后直接口述或输入你的核心事实与数据…'
+                  : '在此输入或口述你的回答… 提示：交代个人分工边界（D）、前后对比基线与口径（E）、备选方案取舍与代价（L）。'
+              }
               value={answer}
               onChange={(e) => setAnswer(e.target.value)}
             />
@@ -620,9 +865,9 @@ export default function PracticeStudioPage(props: PracticeStudioPageProps) {
             ) : null}
 
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="font-mono text-[12px] text-ink-400">
+              <span className="font-mono text-[12px] text-ink-400 tabular-nums">
                 已写 {answer.trim().length} 字 ·{' '}
-                {activeClaim !== null && props.sessionId !== null ? '将调用服务端会话评分接口' : '离线启发式评分（零费用）'}
+                {activeClaim !== null && props.sessionId !== null ? '服务端 + 离散三维 Rubric' : '离散三维 Rubric 实时评分'}
               </span>
               <div className="flex items-center gap-2">
                 <button
@@ -648,68 +893,114 @@ export default function PracticeStudioPage(props: PracticeStudioPageProps) {
             </div>
           </div>
 
-          {/* 评分结果卡 */}
+          {/* 升级后的离散三维 Rubric 评分结果卡 */}
           {latestResult !== null ? (
-            <div className="card flex flex-col gap-3.5 p-5">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-3">
-                  <span className="font-mono text-[32px] font-bold leading-none text-ink-100">
-                    {latestResult.result.score}
+            <div className="card flex flex-col gap-4 p-5" data-shot="discrete-rubric-card">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--cx-hair)] pb-3.5">
+                <div className="flex items-center gap-3.5">
+                  <span className="font-mono text-[34px] font-bold leading-none text-ink-100 tabular-nums">
+                    {latestResult.rubric.weightedScore}
                   </span>
                   <div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <span
                         className={
-                          'badge ' +
-                          (latestResult.result.level === 'solid'
-                            ? 'badge-solid'
-                            : latestResult.result.level === 'partial'
-                              ? 'badge-warn'
-                              : 'badge-danger')
+                          'badge ' + (latestResult.rubric.passed ? 'badge-solid' : 'badge-danger')
                         }
                       >
-                        {latestResult.result.level === 'solid'
-                          ? '过关 · 扎实'
-                          : latestResult.result.level === 'partial'
-                            ? '部分成立 · 需补强'
-                            : '薄弱 · 易被追问打穿'}
+                        {latestResult.rubric.passed
+                          ? `${profile.shortLabel} 达标（≥${profile.passScore}）`
+                          : `${profile.shortLabel} 未达标（需 ≥${profile.passScore}）`}
                       </span>
                       <span className="badge badge-muted">
-                        {latestResult.viaServer ? '服务端评分' : '本地启发式评分'}
+                        {latestResult.viaServer ? '服务端 + 离散 Rubric' : '离线离散 Rubric'}
                       </span>
                     </div>
-                    <p className="mt-1 text-[13px] text-ink-200">{latestResult.result.feedback}</p>
+                    <p className="mt-1 text-[13px] text-ink-200">{latestResult.rubric.summary}</p>
                   </div>
                 </div>
               </div>
 
-              <div className="grid gap-3 md:grid-cols-2">
-                <div className="rounded-[12px] bg-[var(--cx-ok-bg)] p-3.5 text-[12.5px] text-[var(--cx-ok-fg)]">
-                  <p className="font-semibold">已核实事实（verifiedFacts）</p>
-                  {latestResult.result.verifiedFacts.length === 0 ? (
-                    <p className="mt-1.5 opacity-85">暂未提取到可核实的数据或结构要素。</p>
-                  ) : (
-                    <ul className="mt-1.5 flex flex-col gap-1">
-                      {latestResult.result.verifiedFacts.map((fact, idx) => (
-                        <li key={idx}>• {fact}</li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
-
-                <div className="rounded-[12px] bg-[var(--cx-warn-bg)] p-3.5 text-[12.5px] text-[var(--cx-warn-fg)]">
-                  <p className="font-semibold">缺失要点（missingPoints）</p>
-                  {latestResult.result.missingPoints.length === 0 ? (
-                    <p className="mt-1.5 opacity-85">关键要素已覆盖，可直接用于正式面试表达。</p>
-                  ) : (
-                    <ul className="mt-1.5 flex flex-col gap-1">
-                      {latestResult.result.missingPoints.map((pt, idx) => (
-                        <li key={idx}>• {pt}</li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
+              {/* 三维离散 Rubric 卡片（D / E / L），显式区分 未提及 (null) 与 缺证据 (unknown) */}
+              <div className="grid gap-3 md:grid-cols-3">
+                {rubricDims.map((dim) => {
+                  const title = RUBRIC_DIM_TITLES[dim.dimension];
+                  const st = rubricStatusMeta(dim.status);
+                  const isFocused = focusedDim === dim.dimension;
+                  return (
+                    <article
+                      key={dim.dimension}
+                      onClick={() => setFocusedDim(isFocused ? null : dim.dimension)}
+                      className={
+                        'flex cursor-pointer flex-col justify-between gap-2.5 rounded-[14px] border p-3.5 text-[12px] transition-all ' +
+                        (isFocused
+                          ? 'border-ember-500 bg-[var(--cx-ember-bg)]/45'
+                          : 'border-[var(--cx-hair)] bg-[var(--cx-surface-subtle)] hover:border-ember-500/40')
+                      }
+                    >
+                      <div className="flex flex-col gap-2">
+                        <div className="flex items-center justify-between gap-1.5">
+                          <span className="font-semibold text-ink-100">
+                            <span className="mr-1 font-mono text-ember-500">{title.code}</span>
+                            {title.name}
+                          </span>
+                          <span className={'badge ' + st.badgeClass}>{st.label}</span>
+                        </div>
+                        <p className="leading-relaxed text-ink-200">{dim.reason}</p>
+                        {dim.evidenceSpan ? (
+                          <blockquote className="rounded-[8px] border-l-2 border-ember-500 bg-[var(--cx-surface)] px-2.5 py-1.5 text-[11.5px] text-ink-200">
+                            锚定原句：「{dim.evidenceSpan.quote}」
+                          </blockquote>
+                        ) : (
+                          <p className="rounded-[8px] bg-[var(--cx-surface-2)] px-2.5 py-1.5 text-[11.5px] text-ink-400">
+                            {dim.status === null
+                              ? '状态：未提及 (null) — 回答中未出现该维度语句'
+                              : '状态：缺证据 (unknown) — 缺少可核查锚定语句'}
+                          </p>
+                        )}
+                      </div>
+                      <div className="rounded-[9px] bg-[var(--cx-warn-bg)]/75 p-2.5 text-[11.5px] leading-relaxed text-[var(--cx-warn-fg)]">
+                        <strong className="font-semibold">补证据建议：</strong>
+                        {dim.suggestion}
+                      </div>
+                    </article>
+                  );
+                })}
               </div>
+
+              {/* 口述原句高亮锚定视图 */}
+              {latestResult.rubric.sentences.length > 0 ? (
+                <div className="rounded-[12px] border border-[var(--cx-hair)] bg-[var(--cx-surface-subtle)] p-3.5">
+                  <div className="flex items-center justify-between gap-2 text-[11.5px] text-ink-400">
+                    <span className="font-semibold text-ink-100">口述原句锚定高亮</span>
+                    <span>点击上方 D / E / L 卡片可单独高亮对应证据句</span>
+                  </div>
+                  <div className="mt-2 flex flex-wrap gap-1.5 text-[12.5px] leading-relaxed">
+                    {latestResult.rubric.sentences.map((sent) => {
+                      const tags = highlightedSentenceIndices.get(sent.index) ?? [];
+                      const anchored = tags.length > 0;
+                      return (
+                        <span
+                          key={sent.index}
+                          className={
+                            'rounded-[7px] px-2 py-0.5 transition-colors ' +
+                            (anchored
+                              ? 'bg-[var(--cx-ember-bg)] text-ink-100 ring-1 ring-ember-500/40'
+                              : 'text-ink-300')
+                          }
+                        >
+                          {anchored ? (
+                            <span className="mr-1 font-mono text-[10.5px] font-bold text-ember-500">
+                              [{tags.join('/')}]
+                            </span>
+                          ) : null}
+                          {sent.text}
+                        </span>
+                      );
+                    })}
+                  </div>
+                </div>
+              ) : null}
             </div>
           ) : null}
 
@@ -718,7 +1009,7 @@ export default function PracticeStudioPage(props: PracticeStudioPageProps) {
             <div className="card flex flex-col gap-3 p-4">
               <div className="flex items-center justify-between">
                 <h3 className="text-[13.5px] font-semibold text-ink-100">本次演练记录</h3>
-                <span className="font-mono text-[11.5px] text-ink-400">共 {records.length} 轮</span>
+                <span className="font-mono text-[11.5px] text-ink-400 tabular-nums">共 {records.length} 轮</span>
               </div>
               <div className="flex flex-col gap-2">
                 {records.map((rec) => (
@@ -727,17 +1018,19 @@ export default function PracticeStudioPage(props: PracticeStudioPageProps) {
                     className="flex flex-wrap items-center justify-between gap-2 rounded-[10px] border border-[var(--cx-hair)] bg-[var(--cx-surface-subtle)] px-3.5 py-2.5 text-[12.5px]"
                   >
                     <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-1.5">
                         <span className="badge badge-muted">{rec.sourceLabel}</span>
+                        <span className="badge badge-sky">{LEVEL_CALIBRATION_PROFILES[rec.level].shortLabel}</span>
+                        {rec.pressureMode ? <span className="badge badge-danger">压力</span> : null}
                         <span className="truncate font-medium text-ink-100">{rec.question}</span>
                       </div>
                       <p className="mt-1 truncate text-[11.5px] text-ink-400">{rec.answer}</p>
                     </div>
-                    <div className="flex shrink-0 items-center gap-2.5 font-mono text-[12px]">
+                    <div className="flex shrink-0 items-center gap-2.5 font-mono text-[12px] tabular-nums">
                       <span className="text-ink-400">
                         用时 {rec.usedSec}s/{rec.durationSec}s
                       </span>
-                      <span className="font-bold text-ink-100">{rec.result.score} 分</span>
+                      <span className="font-bold text-ink-100">{rec.rubric.weightedScore} 分</span>
                       <span className="text-ink-500">{rec.timestamp}</span>
                     </div>
                   </div>

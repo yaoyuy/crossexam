@@ -12,15 +12,15 @@
   --color-ink-800: #eae8e3;
   --color-ink-700: #dcd9d0;
   --color-ink-600: #c2bdb4;
-  --color-ink-500: #6e6e73;
-  --color-ink-400: #6e6e73;
-  --color-ink-300: #515154;
-  --color-ink-200: #3a3a3c;
-  --color-ink-100: #1d1d1f;
+  --color-ink-500: #59534b;
+  --color-ink-400: #59534b;
+  --color-ink-300: #433e38;
+  --color-ink-200: #2e2b27;
+  --color-ink-100: #1d1b18;
 
-  --color-ember-500: #e0642b;
-  --color-ember-400: #cc5620;
-  --color-ember-300: #b24818;
+  --color-ember-500: #b45309;
+  --color-ember-400: #9a4408;
+  --color-ember-300: #7c3506;
 
   --color-mint-500: #2d7a47;
   --color-mint-400: #24663a;
@@ -167,10 +167,50 @@ body {
   background: var(--color-ink-600);
 }
 
-/* ---------- macOS 极简顶栏与轻浮层 ---------- */
+/* ---------- macOS 极简顶栏与 Liquid Glass（仅用于导航与控制浮层，绝不用于内容卡片） ---------- */
 .cx-topbar {
   background: var(--cx-topbar);
   border-bottom: 1px solid var(--cx-sidebar-border);
+}
+
+.glass-toolbar {
+  background: rgba(245, 244, 240, 0.78);
+  backdrop-filter: blur(20px) saturate(160%);
+  -webkit-backdrop-filter: blur(20px) saturate(160%);
+  border-bottom: 1px solid var(--cx-sidebar-border);
+}
+
+:root[data-theme='dark'] .glass-toolbar {
+  background: rgba(24, 24, 26, 0.78);
+}
+
+.glass-popover {
+  background: rgba(250, 249, 246, 0.88);
+  backdrop-filter: blur(20px) saturate(160%);
+  -webkit-backdrop-filter: blur(20px) saturate(160%);
+  border: 1px solid var(--cx-hair-strong);
+  border-radius: 16px;
+  box-shadow: var(--cx-shadow-sheet);
+}
+
+:root[data-theme='dark'] .glass-popover {
+  background: rgba(28, 28, 30, 0.88);
+}
+
+.scroll-edge-soft {
+  position: relative;
+}
+
+.scroll-edge-soft::before {
+  content: '';
+  position: sticky;
+  top: 0;
+  display: block;
+  height: 14px;
+  margin-bottom: -14px;
+  pointer-events: none;
+  z-index: 5;
+  background: linear-gradient(to bottom, var(--cx-bg) 0%, transparent 100%);
 }
 
 .topbar-btn {
@@ -542,6 +582,14 @@ mark.anchor-revised {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
   .card-in,
   .pulse-dot,
   .dots span,
@@ -715,6 +763,31 @@ mark.anchor-revised {
   font-weight: 600;
   letter-spacing: 0.03em;
   color: var(--color-ink-500);
+}
+.nav-group-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  width: 100%;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  color: var(--color-ink-500);
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+.nav-group-toggle:hover {
+  background: color-mix(in oklab, var(--cx-nav-active) 55%, transparent);
+  color: var(--color-ink-100);
+}
+.nav-group-toggle:focus-visible {
+  outline: 2px solid var(--color-ember-500);
+  outline-offset: -2px;
 }
 .nav-row {
   display: flex;
@@ -1082,4 +1155,76 @@ mark.anchor-revised {
   background: var(--cx-hair);
   border: 0;
   margin: 14px 0;
+}
+
+/* ---------- 打印级 A4 考前速查单排版 ---------- */
+.print-only {
+  display: none;
+}
+
+@media print {
+  @page {
+    size: A4;
+    margin: 14mm 16mm;
+  }
+
+  html,
+  body,
+  #root {
+    height: auto !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+    color: #1d1b18 !important;
+  }
+
+  header.cx-topbar,
+  nav[data-shot='nav'],
+  .glass-popover,
+  .cx-sheet-backdrop,
+  .no-print {
+    display: none !important;
+  }
+
+  main {
+    overflow: visible !important;
+    padding: 0 !important;
+  }
+
+  .print-only {
+    display: block !important;
+  }
+
+  .print-hide-main {
+    display: none !important;
+  }
+
+  .print-cheatsheet {
+    font-family: var(--font-sans);
+    color: #1d1b18;
+    line-height: 1.65;
+  }
+
+  .print-cheatsheet h1 {
+    font-size: 20pt;
+    font-weight: 700;
+    margin: 0 0 4pt;
+    color: #1d1b18;
+  }
+
+  .print-cheatsheet h2 {
+    font-size: 12.5pt;
+    font-weight: 650;
+    margin: 14pt 0 6pt;
+    padding-bottom: 3pt;
+    border-bottom: 1pt solid #dcd9d0;
+    color: #1d1b18;
+  }
+
+  .print-cheatsheet-card {
+    border: 0.75pt solid #dcd9d0;
+    border-radius: 8pt;
+    padding: 8pt 10pt;
+    margin-bottom: 8pt;
+    break-inside: avoid;
+  }
 }

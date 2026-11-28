@@ -90,6 +90,7 @@ import { ReportPage } from './components/ReportPage.tsx';
 import { SettingsPage } from './components/SettingsPage.tsx';
 import { SideNav, TOOL_ITEMS, toolOf } from './components/SideNav.tsx';
 import type { ToolId } from './components/SideNav.tsx';
+import { Icon } from './components/Icon.tsx';
 
 const PracticeStudioPage = lazy(() => import('./components/tools/PracticeStudioPage.tsx'));
 const ResumeScannerPage = lazy(() => import('./components/tools/ResumeScannerPage.tsx'));
@@ -115,12 +116,132 @@ function readPageFromHash(): PageId {
   return pageOf(location.hash.replace(/^#\/?/, ''));
 }
 
-/** 从地址栏的 #/tool/<id> 读独立工具页 id。 */
+/** 从地址栏的 #/tool/<id>?role=<roleId> 读独立工具页 id（兼容 query 参数透传）。 */
 function readToolFromHash(): ToolId | null {
   if (typeof location === 'undefined') return null;
   const raw = location.hash.replace(/^#\/?/, '');
   if (!raw.startsWith('tool/')) return null;
-  return toolOf(raw.slice(5));
+  const pathPart = raw.slice(5).split('?')[0] ?? '';
+  return toolOf(pathPart);
+}
+
+interface CheatsheetEntry {
+  title: string;
+  detail?: string;
+}
+
+interface CheatsheetSnapshot {
+  generatedAt: string;
+  favoriteRoles: CheatsheetEntry[];
+  favoriteScripts: CheatsheetEntry[];
+  sessionTitle: string | null;
+  weakClaims: { id: string; text: string; suggestion?: string }[];
+  counterQuestions: { id: string; question: string; why: string }[];
+}
+
+function readFavoriteListFromStorage(keys: string[]): CheatsheetEntry[] {
+  if (typeof localStorage === 'undefined') return [];
+  const results: CheatsheetEntry[] = [];
+  const seen = new Set<string>();
+  for (const key of keys) {
+    try {
+      const raw = localStorage.getItem(key);
+      if (raw === null || raw.trim().length === 0) continue;
+      const parsed: unknown = JSON.parse(raw);
+      if (!Array.isArray(parsed)) continue;
+      for (const item of parsed) {
+        if (typeof item === 'string' && item.trim().length > 0) {
+          const t = item.trim();
+          if (!seen.has(t)) {
+            seen.add(t);
+            results.push({ title: t });
+          }
+        } else if (typeof item === 'object' && item !== null) {
+          const rec = item as Record<string, unknown>;
+          const title =
+            typeof rec['roleName'] === 'string'
+              ? rec['roleName']
+              : typeof rec['question'] === 'string'
+                ? rec['question']
+                : typeof rec['title'] === 'string'
+                  ? rec['title']
+                  : typeof rec['label'] === 'string'
+                    ? rec['label']
+                    : typeof rec['id'] === 'string'
+                      ? rec['id']
+                      : '';
+          if (title.length === 0 || seen.has(title)) continue;
+          seen.add(title);
+          const detailParts = [
+            typeof rec['industryName'] === 'string' ? rec['industryName'] : '',
+            typeof rec['summary'] === 'string' ? rec['summary'] : '',
+            typeof rec['intent'] === 'string' ? rec['intent'] : '',
+            typeof rec['signal'] === 'string' ? rec['signal'] : '',
+            typeof rec['rubricHint'] === 'string' ? rec['rubricHint'] : '',
+          ].filter((s) => s.length > 0);
+          results.push({
+            title,
+            ...(detailParts.length > 0 ? { detail: detailParts.join(' · ') } : {}),
+          });
+        }
+      }
+    } catch {
+      // 忽略格式不兼容的本地存储项
+    }
+  }
+  return results;
+}
+
+function buildCheatsheetMarkdown(snap: CheatsheetSnapshot): string {
+  const lines: string[] = [
+    '# CrossExam 考前速查单',
+    '',
+    `> 生成时间：${snap.generatedAt}`,
+    '',
+  ];
+
+  lines.push('## 一、已收藏岗位');
+  if (snap.favoriteRoles.length === 0) {
+    lines.push('- 暂无已收藏岗位。可在「160 岗位与剧本库」中收藏目标岗位，导出时将自动汇总到此处。');
+  } else {
+    for (const item of snap.favoriteRoles) {
+      lines.push(item.detail ? `- **${item.title}**：${item.detail}` : `- **${item.title}**`);
+    }
+  }
+  lines.push('');
+
+  lines.push('## 二、已收藏话术与反问剧本');
+  if (snap.favoriteScripts.length === 0) {
+    lines.push('- 暂无已收藏话术。可在「160 岗位与剧本库」中勾选或收藏高频追问与反问剧本。');
+  } else {
+    for (const item of snap.favoriteScripts) {
+      lines.push(item.detail ? `- **${item.title}**\n  - 要点：${item.detail}` : `- ${item.title}`);
+    }
+  }
+  lines.push('');
+
+  if (snap.sessionTitle !== null || snap.weakClaims.length > 0 || snap.counterQuestions.length > 0) {
+    lines.push(`## 三、当前质询场次重点${snap.sessionTitle ? `（${snap.sessionTitle}）` : ''}`);
+    if (snap.weakClaims.length > 0) {
+      lines.push('### 待补强简历主张');
+      for (const claim of snap.weakClaims) {
+        lines.push(`- **${claim.id}**：${claim.text}`);
+        if (claim.suggestion) lines.push(`  - 改写建议：${claim.suggestion}`);
+      }
+      lines.push('');
+    }
+    if (snap.counterQuestions.length > 0) {
+      lines.push('### 面试反问清单');
+      for (const q of snap.counterQuestions) {
+        lines.push(`- **${q.id}**：${q.question}`);
+        if (q.why) lines.push(`  - 为什么值得问：${q.why}`);
+      }
+      lines.push('');
+    }
+  }
+
+  lines.push('---', '_由 CrossExam 质询室本地生成，全程不上传第三方。_', '');
+  return lines.join('\n');
 }
 
 /** 投料台上的运行模式三选一。文案与新手教程里的模式对照表同一套口径。 */
@@ -283,6 +404,9 @@ export function App() {
   const [wizardOpen, setWizardOpen] = useState(() => shouldAutoOpenWizard());
   // F05 全局命令面板（⌘K / Ctrl+K），默认关闭
   const [commandOpen, setCommandOpen] = useState(false);
+  // 顶栏统一导出 Apple Popover 开关与锚定容器
+  const [exportOpen, setExportOpen] = useState(false);
+  const exportMenuRef = useRef<HTMLDivElement | null>(null);
   // F06 质询台 J/K 快捷键聚焦的主张 id
   const [activeClaimId, setActiveClaimId] = useState<string | null>(null);
   // 开跑前的离线预检结论：非 null 就表示「这一场离线跑不了，先别急着建会话」。
@@ -998,10 +1122,52 @@ export function App() {
     if (typeof location !== 'undefined') location.hash = '/' + next;
   }, []);
 
-  const handlePickTool = useCallback((tool: ToolId) => {
+  const handlePickTool = useCallback((tool: ToolId, roleId?: string) => {
     setActiveTool(tool);
-    if (typeof location !== 'undefined') location.hash = '/tool/' + tool;
+    if (typeof location !== 'undefined') {
+      location.hash =
+        roleId !== undefined && roleId.trim().length > 0
+          ? '/tool/' + tool + '?role=' + encodeURIComponent(roleId.trim())
+          : '/tool/' + tool;
+    }
   }, []);
+
+  // 顶栏导出 Popover：点击外部或按 Esc 立即关闭
+  useEffect(() => {
+    if (!exportOpen) return;
+    const onPointerDown = (event: MouseEvent) => {
+      if (exportMenuRef.current !== null && !exportMenuRef.current.contains(event.target as Node)) {
+        setExportOpen(false);
+      }
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setExportOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [exportOpen]);
+
+  // 同步精简文档标题（工具页标题严格控制在 15 字以内）
+  const activeToolMeta = useMemo(
+    () => (activeTool === null ? null : (TOOL_ITEMS.find((item) => item.id === activeTool) ?? null)),
+    [activeTool],
+  );
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    if (activeToolMeta !== null) {
+      document.title = activeToolMeta.label + ' · CrossExam';
+    } else {
+      const pageMeta = PAGE_ITEMS.find((item) => item.id === page);
+      document.title = (pageMeta?.label ?? '首页') + ' · CrossExam 质询室';
+    }
+  }, [activeToolMeta, page]);
 
   // 浏览器前进/后退、手改地址栏都要跟着换页；否则「后退」只动地址栏不动界面
   useEffect(() => {
@@ -1242,88 +1408,81 @@ export function App() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [page, commandOpen, wizardOpen, helpOpen, growthOpen, studioOpen, sandbox.claims, activeClaimId]);
 
-  const handleSubNav = useCallback(
-    (targetPage: PageId, anchorOrAction: string) => {
-      if (anchorOrAction.startsWith('tool:')) {
-        const tool = toolOf(anchorOrAction.slice(5));
-        if (tool !== null) {
-          handlePickTool(tool);
-          return;
-        }
-      }
-      if (anchorOrAction === 'action:demo') {
-        handleUseDemo();
-        return;
-      }
-      if (anchorOrAction === 'action:command') {
-        setCommandOpen(true);
-        return;
-      }
-      if (anchorOrAction === 'action:wizard') {
-        setWizardOpen(true);
-        return;
-      }
-      if (anchorOrAction === 'action:studio') {
-        setStudioOpen(true);
-        return;
-      }
-      if (anchorOrAction === 'action:growth') {
-        handleOpenGrowth();
-        return;
-      }
-      if (anchorOrAction === 'action:help') {
-        setHelpOpen(true);
-        return;
-      }
-      if (anchorOrAction === 'action:theme') {
-        handleToggleTheme();
-        return;
-      }
-
-      handlePickPage(targetPage);
+  const handleOpenProvider = useCallback(() => {
+    handlePickPage('intake');
+    window.requestAnimationFrame(() => {
       window.requestAnimationFrame(() => {
-        window.requestAnimationFrame(() => {
-          if (anchorOrAction === 'action:provider') {
-            const toggle = document.querySelector('[data-shot="provider-toggle"]');
-            if (toggle instanceof HTMLElement) {
-              if (document.querySelector('[data-shot="provider-panel"]') === null) {
-                toggle.click();
-              }
-              toggle.scrollIntoView({ behavior: 'smooth', block: 'center' });
-            }
-            return;
+        const toggle = document.querySelector('[data-shot="provider-toggle"]');
+        if (toggle instanceof HTMLElement) {
+          if (document.querySelector('[data-shot="provider-panel"]') === null) {
+            toggle.click();
           }
-          if (anchorOrAction === 'action:oral') {
-            const tab = document.querySelector('[data-shot^="tab-oral-"]');
-            if (tab instanceof HTMLElement) {
-              tab.click();
-              tab.scrollIntoView({ behavior: 'smooth', block: 'center' });
-            } else {
-              const claims = document.querySelector('[data-shot="claims"]');
-              if (claims instanceof HTMLElement) claims.scrollIntoView({ behavior: 'smooth', block: 'start' });
-            }
-            return;
-          }
-          if (anchorOrAction === 'action:gate') {
-            const gate = document.querySelector('[data-shot="gate-audit"]');
-            if (gate instanceof HTMLElement) {
-              const toggle = gate.querySelector('[data-shot="gate-audit-toggle"]');
-              if (toggle instanceof HTMLElement && toggle.getAttribute('aria-expanded') === 'false') {
-                toggle.click();
-              }
-              gate.scrollIntoView({ behavior: 'smooth', block: 'center' });
-            }
-            return;
-          }
-          const target = document.querySelector(anchorOrAction);
-          if (target instanceof HTMLElement) {
-            target.scrollIntoView({ behavior: 'smooth', block: 'start' });
-          }
-        });
+          toggle.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
       });
-    },
-    [handlePickPage, handlePickTool, handleUseDemo, handleOpenGrowth, handleToggleTheme],
-  );
+    });
+  }, [handlePickPage]);
+
+  const buildCurrentCheatsheet = useCallback((): CheatsheetSnapshot => {
+    const favoriteRoles = readFavoriteListFromStorage([
+      'crossexam.playbooks.favorites',
+      'crossexam.favorite-roles',
+      'crossexam.saved-roles',
+      'crossexam.bookmarks',
+    ]);
+    const favoriteScripts = readFavoriteListFromStorage([
+      'crossexam.playbooks.scripts',
+      'crossexam.favorite-scripts',
+      'crossexam.saved-scripts',
+      'crossexam.counter-scripts',
+      'crossexam.playbook-bookmarks',
+    ]);
+    const weakClaims = sandbox.claims
+      .filter((item) => item.verdict?.verdict !== null && item.verdict?.verdict !== undefined && item.verdict.verdict.kind !== 'solid')
+      .map((item) => ({
+        id: item.claim.id,
+        text: item.claim.text,
+        ...(item.suggestion?.suggestion?.after ? { suggestion: item.suggestion.suggestion.after } : {}),
+      }));
+    const counterQuestions = sandbox.counters.map((item) => ({
+      id: item.id,
+      question: item.text,
+      why: item.reason,
+    }));
+    const now = new Date();
+    const generatedAt = now.toLocaleString('zh-CN', { hour12: false });
+    return {
+      generatedAt,
+      favoriteRoles,
+      favoriteScripts,
+      sessionTitle: material.title.trim().length > 0 ? material.title.trim() : null,
+      weakClaims,
+      counterQuestions,
+    };
+  }, [sandbox.claims, sandbox.counters, material.title]);
+
+  const handleExportCheatsheetMd = useCallback(() => {
+    const snap = buildCurrentCheatsheet();
+    const md = buildCheatsheetMarkdown(snap);
+    const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+    a.href = url;
+    a.download = 'crossexam-cheatsheet-' + stamp + '.md';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    setExportOpen(false);
+  }, [buildCurrentCheatsheet]);
+
+  const handlePrintCheatsheet = useCallback(() => {
+    setExportOpen(false);
+    window.requestAnimationFrame(() => {
+      window.print();
+    });
+  }, []);
 
   const commandItems = useMemo<CommandItem[]>(() => {
     const items: CommandItem[] = [
@@ -1460,10 +1619,11 @@ export function App() {
   const telemetry = sandbox.telemetry;
 
   const hasLiveStats = telemetry !== null || sandbox.eventCount > 0;
+  const printCheatsheet = useMemo(() => buildCurrentCheatsheet(), [buildCurrentCheatsheet]);
 
   return (
     <div className="flex h-full flex-col bg-[var(--cx-bg)]">
-      <header className="cx-topbar sticky top-0 z-30 flex min-h-[48px] shrink-0 flex-wrap items-center gap-x-3 gap-y-1 px-5 py-1.5">
+      <header className="cx-topbar glass-toolbar sticky top-0 z-30 flex min-h-[48px] shrink-0 flex-wrap items-center gap-x-3 gap-y-1 px-5 py-1.5">
         <div className="flex min-w-0 items-center gap-2">
           <span
             aria-hidden="true"
@@ -1474,6 +1634,14 @@ export function App() {
           <span className="truncate text-[13.5px] font-semibold tracking-tight text-ink-100">
             CrossExam 质询室
           </span>
+          {activeToolMeta === null ? null : (
+            <span className="hidden items-center gap-1.5 truncate text-[12.5px] font-medium text-ink-400 sm:inline-flex">
+              <span aria-hidden="true" className="text-ink-600">/</span>
+              <span className="truncate text-ink-200" data-shot="topbar-tool-title">
+                {activeToolMeta.label}
+              </span>
+            </span>
+          )}
         </div>
 
         <div className="ml-auto flex flex-wrap items-center gap-1">
@@ -1496,45 +1664,156 @@ export function App() {
                   numberText(telemetry.inputTokens + telemetry.outputTokens)}
             </span>
           ) : null}
-          {reportHref === null ? null : (
-            <span className="pill-group mr-1" role="group" aria-label="导出报告与台账">
-              <a href={reportHref} download data-shot="report-md" title="下载 Markdown 报告">
-                .md
-              </a>
-              <a
-                href={reportPrintHref ?? reportHref}
-                target="_blank"
-                rel="noreferrer"
-                title="打开可打印的报告页并调起打印对话框，选「另存为 PDF」即可"
-                data-shot="report-pdf"
-              >
-                PDF
-              </a>
-              <a
-                href={reportDocHref ?? reportHref}
-                title="真正的 Word 文件（.docx）：打开就能继续编辑"
-                data-shot="report-docx"
-              >
-                Word
-              </a>
-              <a
-                href={bundleHref ?? reportHref}
-                download
-                title="把这整场打成一个文件：报告 + 简历原文 + 改动 + 事件时间线。没有外链，对方断网也能打开"
-                data-shot="bundle-html"
-              >
-                打包分享
-              </a>
-              <a
-                href={ledgerHref ?? reportHref}
-                download
-                title="判定台账 Excel：主张、追问、对照、被拦下的各一张表，拿去逐条改简历"
-                data-shot="ledger-xlsx"
-              >
-                台账 Excel
-              </a>
-            </span>
-          )}
+
+          <button
+            type="button"
+            className="topbar-btn"
+            onClick={() => setCommandOpen(true)}
+            title="打开全局命令与 160 岗位检索（⌘K / Ctrl+K）"
+            data-shot="topbar-command"
+          >
+            <Icon name="search" size={13} />
+            <span className="hidden sm:inline">检索</span>
+            <kbd className="rounded border border-[var(--cx-hair-strong)] bg-[var(--cx-surface)] px-1 py-0.2 font-mono text-[10px] text-ink-400">
+              ⌘K
+            </kbd>
+          </button>
+
+          {/* 统一「导出」Apple Popover：收敛顶栏散落按钮，同时保持全部既有导出入口在 DOM 中可核验 */}
+          <div className="relative" ref={exportMenuRef}>
+            <button
+              type="button"
+              className={'topbar-btn ' + (exportOpen ? 'bg-[var(--cx-nav-active)] text-ink-100' : '')}
+              aria-expanded={exportOpen}
+              aria-haspopup="menu"
+              onClick={() => setExportOpen((prev) => !prev)}
+              title="导出考前速查单或本场质询报告"
+              data-shot="topbar-export-trigger"
+            >
+              <Icon name="download" size={13} />
+              <span>导出</span>
+              <Icon name="chevron-down" size={11} className="opacity-70" />
+            </button>
+
+            <div
+              role="menu"
+              aria-label="导出菜单"
+              data-shot="topbar-export-popover"
+              className={
+                'glass-popover absolute right-0 top-full z-40 mt-2 w-[272px] p-2 ' +
+                (exportOpen ? 'block' : 'hidden')
+              }
+            >
+              <div className="px-2.5 py-1.5">
+                <p className="text-[11px] font-semibold tracking-wide text-ink-400">考前速查单</p>
+                <p className="mt-0.5 text-[11px] text-ink-500">自动汇总已收藏岗位、话术与当前要点</p>
+              </div>
+              <div className="flex flex-col gap-0.5">
+                <button
+                  type="button"
+                  role="menuitem"
+                  data-shot="export-cheatsheet-md"
+                  onClick={handleExportCheatsheetMd}
+                  className="flex w-full cursor-pointer items-center gap-2.5 rounded-[10px] px-2.5 py-2 text-left text-[12.5px] font-medium text-ink-100 transition-colors hover:bg-[var(--cx-nav-active)]"
+                >
+                  <Icon name="file" size={14} className="text-ember-500" />
+                  <span className="min-w-0 flex-1 truncate">导出 Markdown 速查单</span>
+                  <span className="font-mono text-[10.5px] text-ink-500">.md</span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  data-shot="export-cheatsheet-print"
+                  onClick={handlePrintCheatsheet}
+                  className="flex w-full cursor-pointer items-center gap-2.5 rounded-[10px] px-2.5 py-2 text-left text-[12.5px] font-medium text-ink-100 transition-colors hover:bg-[var(--cx-nav-active)]"
+                >
+                  <Icon name="report" size={14} className="text-ember-500" />
+                  <span className="min-w-0 flex-1 truncate">打印 / 另存 A4 PDF</span>
+                  <span className="font-mono text-[10.5px] text-ink-500">A4</span>
+                </button>
+              </div>
+
+              <div className="my-2 border-t border-[var(--cx-hair)]" />
+
+              <div className="px-2.5 py-1">
+                <p className="text-[11px] font-semibold tracking-wide text-ink-400">本场质询报告</p>
+              </div>
+              {reportHref === null ? (
+                <p className="px-2.5 py-2 text-[11.5px] leading-relaxed text-ink-500">
+                  完成一场质询后，可在此导出 Markdown、PDF、Word、离线分享包与 Excel 判定台账。
+                </p>
+              ) : (
+                <div className="flex flex-col gap-0.5" role="group" aria-label="导出报告与台账">
+                  <a
+                    href={reportHref}
+                    download
+                    role="menuitem"
+                    data-shot="report-md"
+                    title="下载 Markdown 报告"
+                    onClick={() => setExportOpen(false)}
+                    className="flex items-center gap-2.5 rounded-[10px] px-2.5 py-1.5 text-[12.5px] font-medium text-ink-100 no-underline transition-colors hover:bg-[var(--cx-nav-active)]"
+                  >
+                    <Icon name="file" size={14} className="text-ink-400" />
+                    <span className="min-w-0 flex-1 truncate">Markdown 报告</span>
+                    <span className="font-mono text-[10.5px] text-ink-500">.md</span>
+                  </a>
+                  <a
+                    href={reportPrintHref ?? reportHref}
+                    target="_blank"
+                    rel="noreferrer"
+                    role="menuitem"
+                    title="打开可打印的报告页并调起打印对话框，选「另存为 PDF」即可"
+                    data-shot="report-pdf"
+                    onClick={() => setExportOpen(false)}
+                    className="flex items-center gap-2.5 rounded-[10px] px-2.5 py-1.5 text-[12.5px] font-medium text-ink-100 no-underline transition-colors hover:bg-[var(--cx-nav-active)]"
+                  >
+                    <Icon name="report" size={14} className="text-ink-400" />
+                    <span className="min-w-0 flex-1 truncate">可打印 PDF 报告</span>
+                    <span className="font-mono text-[10.5px] text-ink-500">PDF</span>
+                  </a>
+                  <a
+                    href={reportDocHref ?? reportHref}
+                    role="menuitem"
+                    title="真正的 Word 文件（.docx）：打开就能继续编辑"
+                    data-shot="report-docx"
+                    onClick={() => setExportOpen(false)}
+                    className="flex items-center gap-2.5 rounded-[10px] px-2.5 py-1.5 text-[12.5px] font-medium text-ink-100 no-underline transition-colors hover:bg-[var(--cx-nav-active)]"
+                  >
+                    <Icon name="clipboard" size={14} className="text-ink-400" />
+                    <span className="min-w-0 flex-1 truncate">Word 可编辑报告</span>
+                    <span className="font-mono text-[10.5px] text-ink-500">.docx</span>
+                  </a>
+                  <a
+                    href={bundleHref ?? reportHref}
+                    download
+                    role="menuitem"
+                    title="把这整场打成一个文件：报告 + 简历原文 + 改动 + 事件时间线。没有外链，对方断网也能打开"
+                    data-shot="bundle-html"
+                    onClick={() => setExportOpen(false)}
+                    className="flex items-center gap-2.5 rounded-[10px] px-2.5 py-1.5 text-[12.5px] font-medium text-ink-100 no-underline transition-colors hover:bg-[var(--cx-nav-active)]"
+                  >
+                    <Icon name="rocket" size={14} className="text-ink-400" />
+                    <span className="min-w-0 flex-1 truncate">离线分享包</span>
+                    <span className="font-mono text-[10.5px] text-ink-500">.html</span>
+                  </a>
+                  <a
+                    href={ledgerHref ?? reportHref}
+                    download
+                    role="menuitem"
+                    title="判定台账 Excel：主张、追问、对照、被拦下的各一张表，拿去逐条改简历"
+                    data-shot="ledger-xlsx"
+                    onClick={() => setExportOpen(false)}
+                    className="flex items-center gap-2.5 rounded-[10px] px-2.5 py-1.5 text-[12.5px] font-medium text-ink-100 no-underline transition-colors hover:bg-[var(--cx-nav-active)]"
+                  >
+                    <Icon name="table" size={14} className="text-ink-400" />
+                    <span className="min-w-0 flex-1 truncate">判定台账 Excel</span>
+                    <span className="font-mono text-[10.5px] text-ink-500">.xlsx</span>
+                  </a>
+                </div>
+              )}
+            </div>
+          </div>
+
           <button
             type="button"
             className="topbar-btn"
@@ -1571,7 +1850,6 @@ export function App() {
           activeTool={activeTool}
           onPick={handlePickPage}
           onPickTool={handlePickTool}
-          onSubNav={handleSubNav}
           sessions={sessions}
           activeSessionId={sandbox.sessionId}
           onLoadSession={(id) => void handleLoadSession(id)}
@@ -1582,9 +1860,73 @@ export function App() {
         <main
           className={
             'min-h-0 flex-1 overflow-auto bg-[var(--cx-bg)] ' +
-            (activeTool === null && page === 'interview' ? 'px-4 py-3 sm:px-5' : 'px-6 py-6 xl:px-8 xl:py-7')
+            (activeTool === null && page === 'interview'
+              ? 'px-4 py-3 sm:px-5'
+              : 'scroll-edge-soft px-6 py-6 xl:px-8 xl:py-7')
           }
         >
+          {/* 打印级 A4 考前速查单（仅 @media print 显示） */}
+          <article className="print-only print-cheatsheet" aria-hidden="true">
+            <h1>CrossExam 考前速查单</h1>
+            <p style={{ fontSize: '10pt', color: '#59534b', margin: '0 0 12pt' }}>
+              生成时间：{printCheatsheet.generatedAt}
+              {printCheatsheet.sessionTitle ? ' · 当前场次：' + printCheatsheet.sessionTitle : ''}
+            </p>
+            <h2>一、已收藏岗位（{printCheatsheet.favoriteRoles.length}）</h2>
+            {printCheatsheet.favoriteRoles.length === 0 ? (
+              <p style={{ fontSize: '10.5pt', color: '#59534b' }}>
+                暂无已收藏岗位。可在「160 岗位与剧本库」中收藏目标岗位。
+              </p>
+            ) : (
+              printCheatsheet.favoriteRoles.map((item, idx) => (
+                <div key={String(idx)} className="print-cheatsheet-card">
+                  <strong>{item.title}</strong>
+                  {item.detail ? <p style={{ margin: '3pt 0 0', fontSize: '10pt', color: '#59534b' }}>{item.detail}</p> : null}
+                </div>
+              ))
+            )}
+            <h2>二、已收藏话术与反问剧本（{printCheatsheet.favoriteScripts.length}）</h2>
+            {printCheatsheet.favoriteScripts.length === 0 ? (
+              <p style={{ fontSize: '10.5pt', color: '#59534b' }}>
+                暂无已收藏话术。可在「160 岗位与剧本库」中收藏高频追问与反问剧本。
+              </p>
+            ) : (
+              printCheatsheet.favoriteScripts.map((item, idx) => (
+                <div key={String(idx)} className="print-cheatsheet-card">
+                  <strong>{item.title}</strong>
+                  {item.detail ? <p style={{ margin: '3pt 0 0', fontSize: '10pt', color: '#59534b' }}>{item.detail}</p> : null}
+                </div>
+              ))
+            )}
+            {printCheatsheet.weakClaims.length > 0 ? (
+              <>
+                <h2>三、待补强简历主张（{printCheatsheet.weakClaims.length}）</h2>
+                {printCheatsheet.weakClaims.map((claim) => (
+                  <div key={claim.id} className="print-cheatsheet-card">
+                    <strong>{claim.id} · {claim.text}</strong>
+                    {claim.suggestion ? (
+                      <p style={{ margin: '3pt 0 0', fontSize: '10pt', color: '#59534b' }}>
+                        改写建议：{claim.suggestion}
+                      </p>
+                    ) : null}
+                  </div>
+                ))}
+              </>
+            ) : null}
+            {printCheatsheet.counterQuestions.length > 0 ? (
+              <>
+                <h2>四、面试反问清单（{printCheatsheet.counterQuestions.length}）</h2>
+                {printCheatsheet.counterQuestions.map((q) => (
+                  <div key={q.id} className="print-cheatsheet-card">
+                    <strong>{q.id} · {q.question}</strong>
+                    {q.why ? <p style={{ margin: '3pt 0 0', fontSize: '10pt', color: '#59534b' }}>理由：{q.why}</p> : null}
+                  </div>
+                ))}
+              </>
+            ) : null}
+          </article>
+
+          <div className={'print-hide-main ' + (activeTool === null && page === 'interview' ? 'h-full' : '')}>
           {activeTool !== null ? (
             <Suspense
               fallback={
@@ -1595,7 +1937,7 @@ export function App() {
             >
               {activeTool === 'practice' ? (
                 <PracticeStudioPage sessionId={sandbox.sessionId} claims={sandbox.claims} />
-              ) : activeTool === 'scanner' ? (
+              ) : activeTool === 'resume-scanner' ? (
                 <ResumeScannerPage
                   initialResume={draft.resumeText}
                   onSendToIntake={(resumeText) => {
@@ -1671,6 +2013,7 @@ export function App() {
                 busy={busy}
                 onUseDemo={handleUseDemo}
                 onOpenPage={handlePickPage}
+                onOpenTool={handlePickTool}
                 onLoadSession={(id) => void handleLoadSession(id)}
                 onOpenWizard={() => setWizardOpen(true)}
               />
@@ -1901,12 +2244,13 @@ export function App() {
                 onOpenWizard={() => setWizardOpen(true)}
                 health={health}
                 runMode={runMode}
-                onOpenProvider={() => handleSubNav('intake', 'action:provider')}
+                onOpenProvider={handleOpenProvider}
               />
             </div>
           ) : null}
             </>
           )}
+          </div>
         </main>
       </div>
 
@@ -1922,7 +2266,12 @@ export function App() {
         runModel={runModel}
         onChanged={() => void refreshLibrary()}
       />
-      <CommandPalette open={commandOpen} onClose={() => setCommandOpen(false)} items={commandItems} />
+      <CommandPalette
+        open={commandOpen}
+        onClose={() => setCommandOpen(false)}
+        items={commandItems}
+        onSelectRole={(roleId) => handlePickTool('playbooks', roleId)}
+      />
     </div>
   );
 }

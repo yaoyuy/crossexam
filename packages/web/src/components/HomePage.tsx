@@ -3,8 +3,44 @@ import type { PageId } from '../pages.ts';
 import type { HealthInfo, HistoryOverview, SessionSummary } from '../api.ts';
 import { overviewFactsOf } from '../overview.ts';
 import { Icon } from './Icon.tsx';
+import type { IconName } from './Icon.tsx';
+import type { ToolId } from './SideNav.tsx';
 
 const SKELETON_BARS = [30, 54, 76, 40, 62, 46, 84];
+
+const READINESS_CAPSULES: {
+  id: ToolId;
+  shot: string;
+  title: string;
+  subtitle: string;
+  tag: string;
+  icon: IconName;
+}[] = [
+  {
+    id: 'playbooks',
+    shot: 'home-quick-playbooks',
+    title: '160 岗位 × 1600 话术库',
+    subtitle: '20 大行业 · 职级校准 · 雷点与反问剧本',
+    tag: '160 岗位',
+    icon: 'book',
+  },
+  {
+    id: 'jd-radar',
+    shot: 'home-quick-jd-radar',
+    title: 'JD 黑话排雷',
+    subtitle: '黑话风险识别 · 多岗位技能缺口雷达',
+    tag: '排雷雷达',
+    icon: 'target',
+  },
+  {
+    id: 'practice',
+    shot: 'home-quick-practice',
+    title: '压力口述演练',
+    subtitle: '60s–120s 限时口述 · STAR 离散标尺复盘',
+    tag: '限时演练',
+    icon: 'play',
+  },
+];
 
 function shortTime(iso: string): string {
   const m = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})/.exec(iso);
@@ -23,6 +59,7 @@ export function HomePage(props: {
   busy: boolean;
   onUseDemo: () => void;
   onOpenPage: (page: PageId) => void;
+  onOpenTool?: (tool: ToolId) => void;
   onLoadSession: (id: string) => void;
   onOpenWizard: () => void;
 }) {
@@ -363,6 +400,52 @@ export function HomePage(props: {
           </div>
         </section>
       </div>
+
+      {/* ---------- 第三排：战备快捷入口胶囊（位于工作区之后，严格保持 home-to-intake → home-card-intake Tab 顺序） ---------- */}
+      {props.onOpenTool === undefined ? null : (
+        <section className="card p-5" data-shot="home-readiness">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2 px-0.5">
+            <div className="flex items-center gap-2">
+              <h2 className="text-[15px] font-semibold tracking-tight text-ink-100">面试战备快启</h2>
+              <span className="rounded-full bg-[var(--cx-ember-bg)] px-2.5 py-0.5 text-[11px] font-medium text-ember-400">
+                专项工具
+              </span>
+            </div>
+            <span className="text-[12px] text-ink-400">
+              直达题库剧本、JD 排雷与限时口述演练
+            </span>
+          </div>
+
+          <div className="grid gap-3 md:grid-cols-3">
+            {READINESS_CAPSULES.map((capsule) => (
+              <button
+                key={capsule.id}
+                type="button"
+                data-shot={capsule.shot}
+                onClick={() => props.onOpenTool?.(capsule.id)}
+                className="tile group w-full items-start rounded-2xl p-4"
+              >
+                <span className="tile-ico mt-0.5 shrink-0 transition-colors group-hover:bg-[var(--cx-ember-bg)] group-hover:text-ember-500">
+                  <Icon name={capsule.icon} size={17} />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="flex items-center justify-between gap-2">
+                    <span className="truncate text-[13.5px] font-semibold text-ink-100">
+                      {capsule.title}
+                    </span>
+                    <span className="shrink-0 rounded-full bg-[var(--cx-surface-2)] px-2 py-0.5 font-mono text-[10.5px] font-medium text-ink-400">
+                      {capsule.tag}
+                    </span>
+                  </span>
+                  <span className="mt-1 block truncate text-[12px] text-ink-400">
+                    {capsule.subtitle}
+                  </span>
+                </span>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
     </div>
   );
 }
