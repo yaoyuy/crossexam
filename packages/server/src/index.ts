@@ -4,3 +4,4 @@
  */
 export * from './llm/index.ts';
 export * from './store/index.ts';
+export * from './catalog/loader.ts';

@@ -14,6 +14,7 @@ import { Hono } from 'hono';
 import type { Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { streamSSE } from 'hono/streaming';
+import { z } from 'zod';
 import {
   DEFAULT_BUDGET,
   DEFAULT_DIFFICULTY,
@@ -23,11 +24,15 @@ import {
   REWRITE_STYLES,
   TEMPLATE_INDUSTRIES,
   TEMPLATE_LIMITS,
+  analyzeJdRisks,
+  auditResumeFacts,
   budgetOf,
   contractDigest,
   customInterviewerId,
   difficultyOf,
   difficultyViews,
+  evaluateDiscreteRubric,
+  getCalibrationProfile,
   interviewerDraftSchema,
   isDifficulty,
   isRewriteStyle,
@@ -44,6 +49,7 @@ import {
   templateDigest,
 } from '@crossexam/shared';
 import type { Difficulty, IntentContract, InterviewerDraft, JobDescription, RewriteStyle } from '@crossexam/shared';
+import { getCatalogIndex, getIndustryShard, getRoleById } from '../catalog/loader.ts';
 import { DEMO_JD, DEMO_RESUME, DEMO_TITLE } from '../demo-content.ts';
 import {
   PROVIDER_PRESETS,
@@ -96,6 +102,7 @@ import { acceptRevisions, discardRevisions, removeSupplementFor, revisedOf, save
 import {
   deleteInterviewer,
   deleteSession,
+  getFavorites,
   getInterviewer,
   getSession,
   insertJds,
@@ -104,6 +111,7 @@ import {
   listInterviewers,
   listSessions,
   llmStats,
+  saveFavorites,
   saveInterviewer,
 } from '../store/index.ts';
 import type { Db, InterviewerRow } from '../store/index.ts';
@@ -790,6 +798,118 @@ export function createApp(opts: AppOptions): Hono {
       limits: TEMPLATE_LIMITS,
     }),
   );
+
+  /* ---------------------------------------------- 20 行业题库分片、收藏夹与确定性工具 */
+
+  const favoriteScriptSchema = z.object({
+    id: z.string().trim().min(1),
+    roleId: z.string().trim().min(1),
+    roleTitle: z.string().trim().min(1),
+    tier: z.string().trim().min(1),
+    question: z.string().trim().min(1),
+    note: z.string().optional(),
+    tag: z.string().optional(),
+    savedAt: z.string().trim().min(1),
+  });
+
+  const favoritesPayloadSchema = z.object({
+    roleIds: z.array(z.string().trim().min(1)),
+    scripts: z.array(favoriteScriptSchema),
+  });
+
+  app.get('/api/catalog/index', (c) => c.json(getCatalogIndex()));
+
+  app.get('/api/catalog/industries/:industryId', (c) => {
+    const industryId = c.req.param('industryId');
+    const shard = getIndustryShard(industryId);
+    if (shard === null) {
+      return c.json({ error: '未找到指定行业分片：' + industryId }, 404);
+    }
+    return c.json(shard);
+  });
+
+  app.get('/api/catalog/roles/:roleId', (c) => {
+    const roleId = c.req.param('roleId');
+    const role = getRoleById(roleId);
+    if (role === null) {
+      return c.json({ error: '未找到指定岗位：' + roleId }, 404);
+    }
+    return c.json(role);
+  });
+
+  app.get('/api/favorites', (c) => c.json(getFavorites(db)));
+
+  app.put('/api/favorites', async (c) => {
+    let rawBody: unknown;
+    try {
+      rawBody = await c.req.json();
+    } catch {
+      return c.json({ error: '请求体必须是合法 JSON。' }, 400);
+    }
+    const parsed = favoritesPayloadSchema.safeParse(rawBody);
+    if (!parsed.success) {
+      return c.json(
+        {
+          error: '收藏夹数据格式不正确。',
+          issues: parsed.error.issues.map((issue) => ({
+            path: issue.path.join('.'),
+            message: issue.message,
+          })),
+        },
+        400,
+      );
+    }
+    const saved = saveFavorites(db, parsed.data);
+    return c.json(saved);
+  });
+
+  app.get('/api/backup/snapshot', (c) => {
+    const limit = numberField(c.req.query('limit')) ?? 20;
+    const favorites = getFavorites(db);
+    const recentSessions = listSessions(db, limit).map((session) => ({
+      id: session.id,
+      jobTitle: session.jobTitle,
+      status: session.status,
+      llmMode: session.llmMode,
+      createdAt: session.createdAt,
+      updatedAt: session.updatedAt,
+      parentSessionId: session.parentSessionId,
+    }));
+    return c.json({
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      favorites,
+      recentSessions,
+    });
+  });
+
+  app.post('/api/tools/jd-risk', async (c) => {
+    const body = await readBody(c);
+    if (typeof body['jdText'] !== 'string') {
+      return c.json({ error: '请提供 jdText 字符串字段。' }, 400);
+    }
+    return c.json(analyzeJdRisks(body['jdText']));
+  });
+
+  app.post('/api/tools/fact-guard', async (c) => {
+    const body = await readBody(c);
+    if (typeof body['sourceText'] !== 'string' || typeof body['targetText'] !== 'string') {
+      return c.json({ error: '请提供 sourceText 与 targetText 字符串字段。' }, 400);
+    }
+    return c.json(auditResumeFacts(body['sourceText'], body['targetText']));
+  });
+
+  app.post('/api/tools/rubric', async (c) => {
+    const body = await readBody(c);
+    if (typeof body['answerText'] !== 'string') {
+      return c.json({ error: '请提供 answerText 字符串字段。' }, 400);
+    }
+    const claimText = typeof body['claimText'] === 'string' ? body['claimText'] : undefined;
+    const levelInput = typeof body['level'] === 'string' ? body['level'] : undefined;
+    const calibration = getCalibrationProfile(levelInput);
+    const rubric = evaluateDiscreteRubric(body['answerText'], claimText, calibration.level);
+    return c.json({ ...rubric, calibration });
+  });
 
   /**
    * 一键采用一套模板：返回 JD、示例简历与推荐阵容，并把那位自建面试官存进库。

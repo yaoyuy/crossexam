@@ -31,7 +31,7 @@
 
 import type { Db } from './db.ts';
 
-export const SCHEMA_VERSION = 10;
+export const SCHEMA_VERSION = 11;
 
 /**
  * 会话表的建表语句。表名做成参数是给 v10 迁移用的：
@@ -331,6 +331,18 @@ const COUNTER_TABLE =
   '  PRIMARY KEY (session_id, id)' +
   ')';
 
+/**
+ * 本地收藏夹（v11）：持久化用户收藏的岗位 ID 与面试话术卡片。
+ *
+ * 采用轻量 KV 表，单行 JSON 载荷（默认 key = 'default'），方便备份导出与幂等覆盖。
+ */
+const USER_FAVORITES_TABLE =
+  'CREATE TABLE IF NOT EXISTS user_favorites (' +
+  '  key TEXT PRIMARY KEY,' +
+  '  payload TEXT NOT NULL,' +
+  '  updated_at TEXT NOT NULL' +
+  ')';
+
 const JD_INDEX = 'CREATE INDEX IF NOT EXISTS jd_by_session ON jd(session_id, ordinal)';
 const REQUIREMENT_INDEX = 'CREATE INDEX IF NOT EXISTS requirement_by_session ON requirement(session_id, ordinal)';
 
@@ -360,6 +372,7 @@ function schemaStatements(options: { probeTurnUnique: boolean }): readonly strin
     REQUIREMENT_MATCH_TABLE,
     SUPPLEMENT_TABLE,
     COUNTER_TABLE,
+    USER_FAVORITES_TABLE,
   ];
 }
 
@@ -589,6 +602,13 @@ function migrateV10(db: Db): void {
   );
 }
 
+/**
+ * v10 → v11：新增轻量级用户收藏夹表 user_favorites。
+ */
+function migrateV11(db: Db): void {
+  rebuild(db, () => db.exec(USER_FAVORITES_TABLE), 11);
+}
+
 /** 版本号 → 升级动作。只写「从上一版升上来」的那一步，不写全量建表。 */
 const MIGRATIONS: Record<number, (db: Db) => void> = {
   2: migrateV2,
@@ -600,6 +620,7 @@ const MIGRATIONS: Record<number, (db: Db) => void> = {
   8: migrateV8,
   9: migrateV9,
   10: migrateV10,
+  11: migrateV11,
 };
 
 export class SchemaVersionError extends Error {

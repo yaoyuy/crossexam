@@ -1077,3 +1077,72 @@ export function listCounters(db: Db, sessionId: string): CounterQuestion[] {
   return rows.map(mapCounter);
 }
 
+/* ----------------------------------------------------------- 收藏夹（v11） */
+
+export interface FavoriteScriptItem {
+  id: string;
+  roleId: string;
+  roleTitle: string;
+  tier: string;
+  question: string;
+  note?: string;
+  tag?: string;
+  savedAt: string;
+}
+
+export interface FavoritesPayload {
+  roleIds: string[];
+  scripts: FavoriteScriptItem[];
+}
+
+export interface FavoritesRecord extends FavoritesPayload {
+  updatedAt: string | null;
+}
+
+interface UserFavoritesDbRow {
+  key: string;
+  payload: string;
+  updated_at: string;
+}
+
+const DEFAULT_FAVORITES_KEY = 'default';
+
+/** 读取持久化收藏夹；尚未保存过时返回空集合。 */
+export function getFavorites(db: Db, key: string = DEFAULT_FAVORITES_KEY): FavoritesRecord {
+  const row = db
+    .prepare('SELECT key, payload, updated_at FROM user_favorites WHERE key = ?')
+    .get(key) as UserFavoritesDbRow | undefined;
+  if (row === undefined) {
+    return { roleIds: [], scripts: [], updatedAt: null };
+  }
+  try {
+    const parsed = JSON.parse(row.payload) as Partial<FavoritesPayload>;
+    const roleIds = Array.isArray(parsed.roleIds)
+      ? parsed.roleIds.filter((id): id is string => typeof id === 'string' && id.trim().length > 0)
+      : [];
+    const scripts = Array.isArray(parsed.scripts) ? parsed.scripts : [];
+    return { roleIds, scripts, updatedAt: row.updated_at };
+  } catch {
+    return { roleIds: [], scripts: [], updatedAt: row.updated_at };
+  }
+}
+
+/** 幂等写入持久化收藏夹（按 key 覆盖更新）。 */
+export function saveFavorites(
+  db: Db,
+  payload: FavoritesPayload,
+  key: string = DEFAULT_FAVORITES_KEY,
+  at: string = nowIso(),
+): FavoritesRecord {
+  const normalized: FavoritesPayload = {
+    roleIds: [...new Set(payload.roleIds)],
+    scripts: [...payload.scripts],
+  };
+  db.prepare(
+    'INSERT INTO user_favorites (key, payload, updated_at) VALUES (?, ?, ?)' +
+      ' ON CONFLICT(key) DO UPDATE SET payload = excluded.payload, updated_at = excluded.updated_at',
+  ).run(key, JSON.stringify(normalized), at);
+  return { ...normalized, updatedAt: at };
+}
+
+
