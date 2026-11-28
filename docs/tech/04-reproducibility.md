@@ -191,7 +191,7 @@ npm run start
 | P14–P19（v0.1 基线） | 六页工作台、免安装便携包、验收脚本入库、体验打磨轮（冻结于 `main` 与标签 `v0.1.0-provincial-backup`） | 120+ |
 | v2.0 升级（`feat/national-v2`） | Apple HIG 暖白一体工作台重构、20 行业 160 岗位按需分片、四大 P0 确定性引擎、四大 P1/P2 工具台、SQLite v12 与 `npm run eval` 离线评测基准 | 28 笔增量 |
 
-> **v0.1 → v2.0 演进链路**：仓库完整保留 v0.1 基线 `main` 分支与只读标签 `v0.1.0-provincial-backup`，v2.0 所有架构扩容与体验升级均在 `feat/national-v2` 分支以细粒度提交推进（当前 HEAD 共 442 次提交），可通过 `git log main..feat/national-v2` 逐条审查迭代全过程。
+> **v0.1 → v2.0 演进链路**：仓库完整保留 v0.1 基线 `main` 分支与只读标签 `v0.1.0-provincial-backup`，v2.0 所有架构扩容与体验升级均在 `feat/national-v2` 分支以细粒度提交推进（当前 HEAD 共 443 次提交），可通过 `git log main..feat/national-v2` 逐条审查迭代全过程。
 
 ### 4.5.3 一个具体例子：一次 Bug 修复对应哪一次对话
 
@@ -217,7 +217,7 @@ c8a6e90 fix(shared): 修改建议不再要求模型自报主张编号
 | 脱敏 | 自动识别 6 类密钥格式（OpenAI / Anthropic / GitHub / AWS / Bearer / KEY=value 赋值），命中即替换 |
 | 过滤 | 只把 `source.kind === 'user'` 的消息当真人提问，系统注入（runtime-context / skill-catalog / plugin:hindsight / time-context / agent-instructions）全部丢弃 |
 | 分页 | 超过 40 万字符自动按**条目**边界切分（不是按轮次，因为单轮可能 144 万字符），每份都能在网页上直接渲染 |
-| 产物 | `docs/prompt-chain/` 下 64 份快照，其中 58 份是分页分片，共约 26.7 MB，覆盖整个开发过程 |
+| 产物 | `docs/prompt-chain/` 下 68 份快照，其中 58 份是分页分片，共约 26.7 MB，覆盖整个开发过程 |
 
 这条链带来三个别的方式给不了的性质：
 

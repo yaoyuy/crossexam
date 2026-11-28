@@ -8,7 +8,7 @@
 | 项 | 内容 |
 | --- | --- |
 | 作品名称 | CrossExam（质询室） |
-| 仓库 | 见 README 顶部（公开仓库，细粒度提交，共 442 次提交；保留 v0.1 基线 `main` 与 `v0.1.0-provincial-backup`，`feat/national-v2` 记录 v2.0 演进） |
+| 仓库 | 见 README 顶部（公开仓库，细粒度提交，共 443 次提交；保留 v0.1 基线 `main` 与 `v0.1.0-provincial-backup`，`feat/national-v2` 记录 v2.0 演进） |
 | 技术栈 | Node 24 + TypeScript（服务端零构建）· Hono + SSE · node:sqlite v12 · Vite + React 19 + Tailwind v4（Apple HIG 暖白工作台） |
 | 交付日期 | 2026-12-27（国赛作品提交截止） |
 | 文档版本 | 2.1（v2.0 全量同步）· 2026-11-28 |

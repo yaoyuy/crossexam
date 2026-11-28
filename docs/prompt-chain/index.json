@@ -1342,5 +1342,89 @@
     "parts": 4,
     "turnFrom": 13,
     "turnTo": 13
+  },
+  {
+    "fileName": "2026-11-27-Gemini-v2-Apple桌面工作台重构与视觉去AI味.md",
+    "sessionId": "gemini-v2-20261127-apple-hig-refactor",
+    "title": "Gemini v2.0：Apple 桌面工作台重构与视觉去 AI 味",
+    "date": "2026-11-27",
+    "cwd": "D:\\CZB",
+    "humanMessageCount": 4,
+    "eventCount": 8,
+    "tokens": {
+      "calls": 4,
+      "inputTokens": 0,
+      "outputTokens": 0,
+      "cacheReadTokens": 0,
+      "reasoningTokens": 0
+    },
+    "bytes": 6750,
+    "part": 1,
+    "parts": 1,
+    "turnFrom": 1,
+    "turnTo": 4
+  },
+  {
+    "fileName": "2026-11-28-Gemini-v2-160岗按需分片内容库与四大确定性护栏引擎.md",
+    "sessionId": "gemini-v2-20261128-catalog-160-and-p0-engines",
+    "title": "Gemini v2.0：160 岗按需分片内容库与四大确定性护栏引擎",
+    "date": "2026-11-28",
+    "cwd": "D:\\CZB",
+    "humanMessageCount": 4,
+    "eventCount": 8,
+    "tokens": {
+      "calls": 4,
+      "inputTokens": 0,
+      "outputTokens": 0,
+      "cacheReadTokens": 0,
+      "reasoningTokens": 0
+    },
+    "bytes": 6602,
+    "part": 1,
+    "parts": 1,
+    "turnFrom": 1,
+    "turnTo": 4
+  },
+  {
+    "fileName": "2026-11-28-Gemini-v2-二期工作台拓展-离线评测与水合Bug排查.md",
+    "sessionId": "gemini-v2-20261128-p1-workspace-eval-hydration",
+    "title": "Gemini v2.0：二期工作台拓展、离线评测与水合 Bug 排查",
+    "date": "2026-11-28",
+    "cwd": "D:\\CZB",
+    "humanMessageCount": 4,
+    "eventCount": 8,
+    "tokens": {
+      "calls": 4,
+      "inputTokens": 0,
+      "outputTokens": 0,
+      "cacheReadTokens": 0,
+      "reasoningTokens": 0
+    },
+    "bytes": 6648,
+    "part": 1,
+    "parts": 1,
+    "turnFrom": 1,
+    "turnTo": 4
+  },
+  {
+    "fileName": "2026-11-28-Gemini-v2-演示视频合成与全量口径去竞赛化清理.md",
+    "sessionId": "gemini-v2-20261128-video-build-and-product-voice-cleanup",
+    "title": "Gemini v2.0：演示视频合成与全量口径去竞赛化清理",
+    "date": "2026-11-28",
+    "cwd": "D:\\CZB",
+    "humanMessageCount": 4,
+    "eventCount": 8,
+    "tokens": {
+      "calls": 4,
+      "inputTokens": 0,
+      "outputTokens": 0,
+      "cacheReadTokens": 0,
+      "reasoningTokens": 0
+    },
+    "bytes": 5077,
+    "part": 1,
+    "parts": 1,
+    "turnFrom": 1,
+    "turnTo": 4
   }
 ]

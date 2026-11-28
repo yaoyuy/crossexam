@@ -217,7 +217,7 @@ crossexam/
 Hono + `@hono/node-server`（SSE 直播）、`node:sqlite`（Node 内置，v12 schema，零原生依赖）、
 Vite + React 19 + Tailwind v4、zod（模型输出先过 schema 再入库）、vitest。
 
-**分支演进基线**：仓库完整保留 v0.1 基线 `main` 分支与只读标签 `v0.1.0-provincial-backup`，v2.0 全维度升级在 `feat/national-v2` 分支以细粒度提交持续演进（当前 HEAD 共 442 次提交）。
+**分支演进基线**：仓库完整保留 v0.1 基线 `main` 分支与只读标签 `v0.1.0-provincial-backup`，v2.0 全维度升级在 `feat/national-v2` 分支以细粒度提交持续演进（当前 HEAD 共 443 次提交）。
 
 ---
 
