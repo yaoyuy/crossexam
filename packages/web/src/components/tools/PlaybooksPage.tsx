@@ -1,4 +1,13 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { ChangeEvent } from 'react';
+import {
+  CUSTOM_BANK_JSON_TEMPLATE,
+  CUSTOM_BANK_MD_TEMPLATE,
+  parseMarkdownBank,
+  serializeBankToMarkdown,
+  validateCustomBankJson,
+} from '@crossexam/shared/bankCodec.ts';
+import type { CustomBankRole } from '@crossexam/shared/bankCodec.ts';
 import type { TemplateLibrary } from '../../api.ts';
 import {
   clearCatalogCache,
@@ -15,6 +24,7 @@ import type {
   ScriptTier,
 } from '../../catalogClient.ts';
 import { Icon } from '../Icon.tsx';
+import { useModal } from '../useModal.ts';
 
 export interface PlaybooksPageProps {
   templateLib: TemplateLibrary | null;
@@ -22,10 +32,117 @@ export interface PlaybooksPageProps {
   onApplyTemplate: (id: string) => void;
 }
 
-type IndustryScope = 'all' | 'favorites' | string;
+type IndustryScope = 'all' | 'favorites' | 'custom' | string;
 type LevelFilter = 'all' | CareerLevel;
 type SortMode = 'default' | 'favorites' | 'level' | 'title';
 type InspectorTab = 'scripts' | 'materials' | 'pitfalls';
+type BankCodecFormat = 'markdown' | 'json';
+
+const CUSTOM_BANK_STORAGE_KEY = 'crossexam.workspace.custom-bank.v1';
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function parseCustomBankPayload(raw: unknown): CustomBankRole[] | null {
+  if (!isRecord(raw)) return null;
+  const candidate = Array.isArray(raw['roles'])
+    ? raw['roles']
+    : Array.isArray(raw['items'])
+      ? raw['items']
+      : null;
+  if (!candidate) return null;
+  if (candidate.length === 0) return [];
+  const validated = validateCustomBankJson({ roles: candidate });
+  return validated.ok ? validated.roles : [];
+}
+
+function readLocalCustomBank(): CustomBankRole[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.localStorage.getItem(CUSTOM_BANK_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    const validated = validateCustomBankJson(parsed);
+    return validated.ok ? validated.roles : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeLocalCustomBank(roles: CustomBankRole[]): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(CUSTOM_BANK_STORAGE_KEY, JSON.stringify({ roles }));
+  } catch {
+    // 忽略配额限制
+  }
+}
+
+function customRoleToCard(role: CustomBankRole): CatalogRoleCard {
+  const tiers = new Set(role.scripts.map((s) => s.tier));
+  const summary = role.summary || `自定义导入题库 · 包含 ${role.scripts.length} 条分层追问话术`;
+  const tags = role.tags && role.tags.length > 0 ? role.tags : ['自定义题库'];
+  const pitfalls = role.scripts.slice(0, 2).map((s) => s.question);
+  const searchParts = [
+    role.roleName,
+    role.industry ?? '自定义题库',
+    summary,
+    ...tags,
+    ...role.scripts.map((s) => s.question),
+  ];
+  return {
+    id: role.id,
+    industryId: 'custom',
+    industryName: role.industry ? `自定义 · ${role.industry}` : '自定义题库',
+    title: role.roleName,
+    level: 'ic',
+    levels: ['campus', 'ic', 'senior'],
+    summary,
+    pitfalls: pitfalls.length > 0 ? pitfalls : ['可在右侧检查器查看全部自定义话术'],
+    tags,
+    scriptCount: role.scripts.length,
+    tierCount: Math.max(1, tiers.size),
+    searchText: searchParts.join(' ').toLowerCase(),
+  };
+}
+
+function customRoleToDetail(role: CustomBankRole): CatalogRoleDetail {
+  const card = customRoleToCard(role);
+  const scripts: CatalogScriptItem[] = role.scripts.map((s) => ({
+    id: s.id,
+    tier: s.tier,
+    direction: 'interviewer_probe',
+    question: s.question,
+    followUpLogic:
+      s.followUps && s.followUps.length > 0
+        ? s.followUps.join('；')
+        : s.intent ?? '自定义题库导入话术，可根据真实项目追问归属、数据与权衡。',
+    greenSignals: s.intent ? [`考察意图：${s.intent}`] : [],
+    redSignals: [],
+    rubricRef: {},
+  }));
+  return {
+    ...card,
+    competencyModel: [],
+    sampleJd: role.summary ?? '',
+    sampleResumeSnippet: '',
+    scripts,
+  };
+}
+
+function downloadTextFile(filename: string, content: string, mime: string): void {
+  if (typeof document === 'undefined') return;
+  const blob = new Blob([content], { type: mime });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
 
 const LEVEL_META: Record<CareerLevel, { label: string; short: string; order: number; badgeClass: string }> = {
   campus: { label: '初级', short: '校招/初级', order: 1, badgeClass: 'badge-sky' },
@@ -185,6 +302,186 @@ export default function PlaybooksPage(props: PlaybooksPageProps) {
   const [copiedKeys, setCopiedKeys] = useState<Record<string, boolean>>({});
   const [exportedRoleId, setExportedRoleId] = useState<string | null>(null);
 
+  // 自定义题库状态与 Apple Window-attached Sheet 状态
+  const [customRoles, setCustomRoles] = useState<CustomBankRole[]>([]);
+  const [bankSheetOpen, setBankSheetOpen] = useState<boolean>(false);
+  const [bankFormat, setBankFormat] = useState<BankCodecFormat>('markdown');
+  const [bankDraft, setBankDraft] = useState<string>('');
+  const [bankImportMode, setBankImportMode] = useState<'merge' | 'replace'>('merge');
+  const [bankExportConfirmed, setBankExportConfirmed] = useState<string | null>(null);
+  const [bankNotice, setBankNotice] = useState<string | null>(null);
+  const [confirmClearCustom, setConfirmClearCustom] = useState<boolean>(false);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const sheetRef = useModal(bankSheetOpen, () => {
+    setBankSheetOpen(false);
+    setConfirmClearCustom(false);
+  });
+
+  const markBankNotice = useCallback((msg: string) => {
+    setBankNotice(msg);
+    window.setTimeout(() => {
+      setBankNotice((curr) => (curr === msg ? null : curr));
+    }, 3000);
+  }, []);
+
+  const markBankExport = useCallback((key: string) => {
+    setBankExportConfirmed(key);
+    window.setTimeout(() => {
+      setBankExportConfirmed((curr) => (curr === key ? null : curr));
+    }, 2200);
+  }, []);
+
+  // 启动时加载自定义题库（GET /api/workspace/custom-bank，失败降级 localStorage）
+  useEffect(() => {
+    let cancelled = false;
+    async function loadCustomBank() {
+      let serverRoles: CustomBankRole[] | null = null;
+      try {
+        const res = await fetch('/api/workspace/custom-bank');
+        if (res.ok) {
+          const data = (await res.json()) as unknown;
+          serverRoles = parseCustomBankPayload(data);
+        }
+      } catch {
+        // 降级 localStorage
+      }
+      const localRoles = readLocalCustomBank();
+      const chosen =
+        serverRoles && (serverRoles.length > 0 || localRoles.length === 0)
+          ? serverRoles
+          : localRoles;
+      if (!cancelled) {
+        setCustomRoles(chosen);
+      }
+    }
+    void loadCustomBank();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const persistCustomRoles = useCallback((nextRoles: CustomBankRole[]) => {
+    setCustomRoles(nextRoles);
+    writeLocalCustomBank(nextRoles);
+    void fetch('/api/workspace/custom-bank', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ roles: nextRoles }),
+    }).catch(() => {
+      // 离线降级已写入 localStorage
+    });
+  }, []);
+
+  const customRoleCards = useMemo<CatalogRoleCard[]>(
+    () => customRoles.map(customRoleToCard),
+    [customRoles],
+  );
+
+  const customRoleDetailMap = useMemo(() => {
+    const map = new Map<string, CatalogRoleDetail>();
+    for (const r of customRoles) {
+      map.set(r.id, customRoleToDetail(r));
+    }
+    return map;
+  }, [customRoles]);
+
+  const bankParsePreview = useMemo(() => {
+    const trimmed = bankDraft.trim();
+    if (!trimmed) {
+      return {
+        ok: false,
+        roles: [] as CustomBankRole[],
+        scriptCount: 0,
+        warnings: [] as string[],
+        errors: [] as string[],
+      };
+    }
+    if (bankFormat === 'markdown') {
+      const parsed = parseMarkdownBank(trimmed);
+      const scriptCount = parsed.roles.reduce((sum, r) => sum + r.scripts.length, 0);
+      return {
+        ok: parsed.roles.length > 0,
+        roles: parsed.roles,
+        scriptCount,
+        warnings: parsed.warnings,
+        errors: parsed.roles.length === 0 ? ['未解析出有效岗位，请检查 Markdown 标题层级（## 岗位名 / ### 基础必问）。'] : [],
+      };
+    }
+    const validated = validateCustomBankJson(trimmed);
+    if (!validated.ok) {
+      return {
+        ok: false,
+        roles: [] as CustomBankRole[],
+        scriptCount: 0,
+        warnings: [] as string[],
+        errors: validated.errors,
+      };
+    }
+    const scriptCount = validated.roles.reduce((sum, r) => sum + r.scripts.length, 0);
+    return {
+      ok: validated.roles.length > 0,
+      roles: validated.roles,
+      scriptCount,
+      warnings: validated.warnings,
+      errors: [] as string[],
+    };
+  }, [bankDraft, bankFormat]);
+
+  const handleUploadBankFile = (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const isJson = file.name.toLowerCase().endsWith('.json');
+    setBankFormat(isJson ? 'json' : 'markdown');
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        setBankDraft(reader.result);
+      }
+    };
+    reader.readAsText(file, 'utf-8');
+    e.target.value = '';
+  };
+
+  const handleConfirmImportBank = () => {
+    if (!bankParsePreview.ok || bankParsePreview.roles.length === 0) return;
+    let merged: CustomBankRole[];
+    if (bankImportMode === 'replace') {
+      merged = bankParsePreview.roles;
+    } else {
+      const byName = new Map<string, CustomBankRole>();
+      for (const existing of customRoles) {
+        byName.set(existing.roleName, existing);
+      }
+      for (const incoming of bankParsePreview.roles) {
+        byName.set(incoming.roleName, incoming);
+      }
+      merged = Array.from(byName.values());
+    }
+    persistCustomRoles(merged);
+    setBankSheetOpen(false);
+    setBankDraft('');
+    setConfirmClearCustom(false);
+    setIndustryScope('custom');
+    if (merged[0]) {
+      setSelectedRoleId(merged[0].id);
+    }
+    markBankNotice(`✓ 已导入 ${bankParsePreview.roles.length} 个自定义岗位（共 ${bankParsePreview.scriptCount} 条话术）`);
+  };
+
+  const handleExportCustomBank = (format: BankCodecFormat) => {
+    if (customRoles.length === 0) return;
+    if (format === 'markdown') {
+      const md = serializeBankToMarkdown(customRoles);
+      downloadTextFile('crossexam-custom-bank.md', md, 'text/markdown;charset=utf-8');
+      markBankExport('export-md');
+    } else {
+      const json = JSON.stringify({ version: '1.0', roles: customRoles }, null, 2);
+      downloadTextFile('crossexam-custom-bank.json', json, 'application/json;charset=utf-8');
+      markBankExport('export-json');
+    }
+  };
+
   const markInPlaceCopied = useCallback((key: string) => {
     setCopiedKeys((prev) => ({ ...prev, [key]: true }));
     window.setTimeout(() => {
@@ -257,8 +554,21 @@ export default function PlaybooksPage(props: PlaybooksPageProps) {
     setInspectorTab('scripts');
     setExpandedScriptIds({});
     setExportedRoleId(null);
+
+    const customDetail = customRoleDetailMap.get(selectedRoleId);
+    if (customDetail) {
+      setDetailLoading(false);
+      setDetailError(null);
+      setRoleDetail(customDetail);
+      const firstScript = customDetail.scripts[0];
+      if (firstScript) {
+        setExpandedScriptIds({ [firstScript.id]: true });
+      }
+      return;
+    }
+
     void loadRoleDetail(selectedRoleId, false);
-  }, [selectedRoleId, loadRoleDetail]);
+  }, [selectedRoleId, loadRoleDetail, customRoleDetailMap]);
 
   // 若通过 ?role= 打开但该岗位属于某个行业，滚入可见范围
   useEffect(() => {
@@ -272,16 +582,20 @@ export default function PlaybooksPage(props: PlaybooksPageProps) {
   const activeIndustryName = useMemo(() => {
     if (industryScope === 'all') return '全部 20 行业';
     if (industryScope === 'favorites') return '已收藏岗位';
+    if (industryScope === 'custom') return '自定义题库';
     const found = indexData?.industries.find((i) => i.industryId === industryScope);
     return found ? found.industryName : industryScope;
   }, [industryScope, indexData]);
 
   const filteredRoles = useMemo<CatalogRoleCard[]>(() => {
-    if (!indexData) return [];
+    const baseRoles = indexData?.roles ?? [];
+    const combinedRoles = [...customRoleCards, ...baseRoles];
     const q = query.trim().toLowerCase();
-    const list = indexData.roles.filter((role) => {
+    const list = combinedRoles.filter((role) => {
       if (industryScope === 'favorites') {
         if (!favorites.isRoleFavorite(role.id)) return false;
+      } else if (industryScope === 'custom') {
+        if (role.industryId !== 'custom') return false;
       } else if (industryScope !== 'all') {
         if (role.industryId !== industryScope) return false;
       }
@@ -312,7 +626,7 @@ export default function PlaybooksPage(props: PlaybooksPageProps) {
       copy.sort((a, b) => a.title.localeCompare(b.title, 'zh-CN'));
     }
     return copy;
-  }, [indexData, industryScope, levelFilter, query, sortMode, favorites]);
+  }, [indexData, customRoleCards, industryScope, levelFilter, query, sortMode, favorites]);
 
   const matchedTemplate = useMemo(() => {
     if (!roleDetail || !props.templateLib) return null;
@@ -391,13 +705,33 @@ export default function PlaybooksPage(props: PlaybooksPageProps) {
             </p>
           </div>
         </div>
-        <div className="flex items-center gap-2 text-[12px] text-ink-400 tabular-nums">
+        <div className="flex flex-wrap items-center gap-2 text-[12px] text-ink-400 tabular-nums">
           <span className="chip">
             <Icon name="star" size={12} className="text-ember-500" />
             已收藏 {favorites.totalRoleFavorites} 岗 · {favorites.totalScriptFavorites} 话术
           </span>
+          <button
+            type="button"
+            onClick={() => {
+              setConfirmClearCustom(false);
+              setBankSheetOpen(true);
+            }}
+            className="btn btn-primary py-1.5 text-[12px]"
+          >
+            <Icon name="download" size={13} />
+            导入/导出自定义题库
+          </button>
         </div>
       </header>
+
+      {bankNotice ? (
+        <div
+          role="status"
+          className="rounded-[14px] border border-[var(--cx-ok-fg)]/25 bg-[var(--cx-ok-bg)] px-4 py-2.5 text-[12.5px] font-medium text-[var(--cx-ok-fg)]"
+        >
+          {bankNotice}
+        </div>
+      ) : null}
 
       {/* 吸顶双层控制条：层一（横向行业胶囊）+ 层二（职级分段 + 实时检索 + 排序） */}
       <section
@@ -443,6 +777,22 @@ export default function PlaybooksPage(props: PlaybooksPageProps) {
           >
             <Icon name="star" size={12} />
             已收藏 ({favorites.totalRoleFavorites})
+          </button>
+
+          <button
+            type="button"
+            role="tab"
+            aria-selected={industryScope === 'custom'}
+            onClick={() => setIndustryScope('custom')}
+            className={
+              'inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-full px-3.5 py-1.5 text-[12.5px] font-medium transition-colors tabular-nums ' +
+              (industryScope === 'custom'
+                ? 'bg-ember-500 text-white'
+                : 'bg-[var(--cx-surface-2)] text-ink-200 hover:bg-[var(--cx-nav-active)]')
+            }
+          >
+            <Icon name="layers" size={12} />
+            自定义 ({customRoles.length})
           </button>
 
           <span className="mx-1 h-4 w-px shrink-0 bg-[var(--cx-hair-strong)]" aria-hidden="true" />
@@ -1259,6 +1609,313 @@ export default function PlaybooksPage(props: PlaybooksPageProps) {
           </aside>
         ) : null}
       </div>
+
+      {/* Apple Window-attached Sheet：自定义题库 JSON / Markdown 双向导入导出（严禁嵌套弹窗） */}
+      {bankSheetOpen ? (
+        <div
+          className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-[var(--cx-backdrop)] px-4 pt-6 pb-10 sm:pt-10"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) {
+              setBankSheetOpen(false);
+              setConfirmClearCustom(false);
+            }
+          }}
+        >
+          <div
+            ref={sheetRef}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="custom-bank-sheet-title"
+            data-shot="custom-bank-sheet"
+            className="flex w-full max-w-[740px] flex-col gap-4 rounded-[20px] bg-[var(--cx-surface)] p-5 sm:p-6"
+            style={{
+              border: '1px solid rgba(45,40,34,0.12)',
+              boxShadow: 'var(--cx-shadow-sheet)',
+            }}
+          >
+            {/* Sheet 顶部标题栏 */}
+            <div className="flex items-start justify-between gap-3 border-b border-[var(--cx-hair)] pb-3.5">
+              <div>
+                <h2
+                  id="custom-bank-sheet-title"
+                  className="text-[16.5px] font-semibold tracking-tight text-ink-100"
+                >
+                  自定义题库 · JSON / Markdown 双向导入导出
+                </h2>
+                <p className="mt-1 text-[12.5px] text-ink-400">
+                  支持粘贴或上传 `.md` / `.json` 文件，实时校验结构与告警；导入后自动持久化并无缝接入卡片网格与右侧检查器。
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label="关闭自定义题库面板"
+                onClick={() => {
+                  setBankSheetOpen(false);
+                  setConfirmClearCustom(false);
+                }}
+                className="inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-ink-400 hover:bg-[var(--cx-surface-2)] hover:text-ink-100"
+              >
+                <Icon name="x" size={15} />
+              </button>
+            </div>
+
+            {/* 模板下载 & 导出当前题库区 */}
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-[14px] border border-[var(--cx-hair)] bg-[var(--cx-surface-subtle)] px-3.5 py-2.5 text-[12px]">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-medium text-ink-300">标准模板：</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    downloadTextFile(
+                      'crossexam-bank-template.md',
+                      CUSTOM_BANK_MD_TEMPLATE,
+                      'text/markdown;charset=utf-8',
+                    );
+                    markBankExport('tpl-md');
+                  }}
+                  className="btn btn-quiet py-1 text-[11.5px]"
+                >
+                  <Icon name={bankExportConfirmed === 'tpl-md' ? 'check' : 'download'} size={12} />
+                  {bankExportConfirmed === 'tpl-md' ? '✓ 已下载 .md 模板' : '下载 .md 模板'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    downloadTextFile(
+                      'crossexam-bank-template.json',
+                      CUSTOM_BANK_JSON_TEMPLATE,
+                      'application/json;charset=utf-8',
+                    );
+                    markBankExport('tpl-json');
+                  }}
+                  className="btn btn-quiet py-1 text-[11.5px]"
+                >
+                  <Icon name={bankExportConfirmed === 'tpl-json' ? 'check' : 'download'} size={12} />
+                  {bankExportConfirmed === 'tpl-json' ? '✓ 已下载 .json 模板' : '下载 .json 模板'}
+                </button>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-medium text-ink-300 tabular-nums">
+                  已存 {customRoles.length} 岗：
+                </span>
+                <button
+                  type="button"
+                  disabled={customRoles.length === 0}
+                  onClick={() => handleExportCustomBank('markdown')}
+                  className="btn btn-quiet py-1 text-[11.5px]"
+                >
+                  {bankExportConfirmed === 'export-md' ? '✓ 已导出 .md' : '导出 .md'}
+                </button>
+                <button
+                  type="button"
+                  disabled={customRoles.length === 0}
+                  onClick={() => handleExportCustomBank('json')}
+                  className="btn btn-quiet py-1 text-[11.5px]"
+                >
+                  {bankExportConfirmed === 'export-json' ? '✓ 已导出 .json' : '导出 .json'}
+                </button>
+              </div>
+            </div>
+
+            {/* 格式分段 + 上传文件 + 填入样板 */}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div
+                role="radiogroup"
+                aria-label="导入格式"
+                className="inline-flex items-center rounded-[10px] bg-[var(--cx-surface-2)] p-1"
+              >
+                {(
+                  [
+                    ['markdown', 'Markdown (.md)'],
+                    ['json', 'JSON (.json)'],
+                  ] as const
+                ).map(([fmt, label]) => (
+                  <button
+                    key={fmt}
+                    type="button"
+                    role="radio"
+                    aria-checked={bankFormat === fmt}
+                    onClick={() => setBankFormat(fmt)}
+                    className={
+                      'cursor-pointer rounded-[7px] px-3 py-1 text-[12px] font-medium transition-all ' +
+                      (bankFormat === fmt
+                        ? 'bg-[var(--cx-surface)] text-ink-100 shadow-xs'
+                        : 'text-ink-400 hover:text-ink-100')
+                    }
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept=".md,.markdown,.json,.txt"
+                  onChange={handleUploadBankFile}
+                  className="hidden"
+                />
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="btn btn-quiet py-1 text-[12px]"
+                >
+                  <Icon name="file" size={13} />
+                  上传 .md / .json 文件
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setBankDraft(
+                      bankFormat === 'markdown'
+                        ? CUSTOM_BANK_MD_TEMPLATE
+                        : CUSTOM_BANK_JSON_TEMPLATE,
+                    )
+                  }
+                  className="btn btn-quiet py-1 text-[12px]"
+                >
+                  <Icon name="sparkles" size={13} />
+                  填入标准示例
+                </button>
+              </div>
+            </div>
+
+            {/* 文本编辑框 */}
+            <textarea
+              aria-label="自定义题库内容"
+              className="field min-h-[210px] resize-y font-mono text-[12px] leading-relaxed"
+              placeholder={
+                bankFormat === 'markdown'
+                  ? '## 后端开发工程师（Go）\n\n### 基础必问\n- 请拆解你简历中最核心的微服务项目…\n\n### 深挖追问\n- 缓存一致性方案对比过哪些备选架构？'
+                  : '{\n  "version": "1.0",\n  "roles": [ ... ]\n}'
+              }
+              value={bankDraft}
+              onChange={(e) => setBankDraft(e.target.value)}
+            />
+
+            {/* 实时解析结果与告警预览 */}
+            {bankDraft.trim().length > 0 ? (
+              <div className="flex flex-col gap-2 rounded-[13px] border border-[var(--cx-hair)] bg-[var(--cx-surface-subtle)] p-3 text-[12px]">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span
+                    className={
+                      'font-semibold tabular-nums ' +
+                      (bankParsePreview.ok ? 'text-[var(--cx-ok-fg)]' : 'text-[var(--cx-err-fg)]')
+                    }
+                  >
+                    {bankParsePreview.ok
+                      ? `✓ 解析成功：识别 ${bankParsePreview.roles.length} 个岗位，共 ${bankParsePreview.scriptCount} 条话术`
+                      : '解析未通过，请修正下方错误'}
+                  </span>
+
+                  <div className="inline-flex items-center gap-2 text-[11.5px] text-ink-300">
+                    <label className="inline-flex cursor-pointer items-center gap-1">
+                      <input
+                        type="radio"
+                        name="bankImportMode"
+                        checked={bankImportMode === 'merge'}
+                        onChange={() => setBankImportMode('merge')}
+                      />
+                      合并到现有题库
+                    </label>
+                    <label className="inline-flex cursor-pointer items-center gap-1">
+                      <input
+                        type="radio"
+                        name="bankImportMode"
+                        checked={bankImportMode === 'replace'}
+                        onChange={() => setBankImportMode('replace')}
+                      />
+                      覆盖现有题库
+                    </label>
+                  </div>
+                </div>
+
+                {bankParsePreview.errors.length > 0 ? (
+                  <ul className="flex flex-col gap-1 rounded-[9px] bg-[var(--cx-err-bg)] p-2.5 text-[var(--cx-err-fg)]">
+                    {bankParsePreview.errors.slice(0, 5).map((err, i) => (
+                      <li key={i}>• {err}</li>
+                    ))}
+                  </ul>
+                ) : null}
+
+                {bankParsePreview.warnings.length > 0 ? (
+                  <ul className="flex flex-col gap-1 rounded-[9px] bg-[var(--cx-warn-bg)] p-2.5 text-[var(--cx-warn-fg)]">
+                    {bankParsePreview.warnings.slice(0, 5).map((w, i) => (
+                      <li key={i}>• {w}</li>
+                    ))}
+                  </ul>
+                ) : null}
+              </div>
+            ) : null}
+
+            {/* 底部成对确认与取消栏 */}
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--cx-hair)] pt-3.5">
+              <div>
+                {customRoles.length > 0 ? (
+                  confirmClearCustom ? (
+                    <div className="flex items-center gap-2 text-[12px]">
+                      <span className="font-medium text-[var(--cx-err-fg)]">
+                        确认清空全部 {customRoles.length} 个自定义岗位？
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          persistCustomRoles([]);
+                          setConfirmClearCustom(false);
+                          if (industryScope === 'custom') setIndustryScope('all');
+                          markBankNotice('✓ 已清空自定义题库');
+                        }}
+                        className="cursor-pointer rounded-full bg-rose-ink px-2.5 py-0.5 text-[11.5px] font-medium text-white"
+                      >
+                        确认清空
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmClearCustom(false)}
+                        className="cursor-pointer text-ink-400 hover:text-ink-100"
+                      >
+                        算了
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmClearCustom(true)}
+                      className="cursor-pointer text-[12px] text-ink-400 hover:text-rose-ink"
+                    >
+                      清空已存自定义题库
+                    </button>
+                  )
+                ) : null}
+              </div>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setBankSheetOpen(false);
+                    setConfirmClearCustom(false);
+                  }}
+                  className="btn btn-quiet text-[12.5px]"
+                >
+                  取消
+                </button>
+                <button
+                  type="button"
+                  disabled={!bankParsePreview.ok}
+                  onClick={handleConfirmImportBank}
+                  className="btn btn-primary text-[12.5px]"
+                >
+                  <Icon name="check" size={14} />
+                  确认导入并保存
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

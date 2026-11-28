@@ -5,7 +5,14 @@ import type { PageId } from '../pages.ts';
 import { Icon } from './Icon.tsx';
 import type { IconName } from './Icon.tsx';
 
-export type ToolId = 'playbooks' | 'practice' | 'resume-scanner' | 'jd-radar' | 'gate-lab';
+export type ToolId =
+  | 'playbooks'
+  | 'practice'
+  | 'resume-scanner'
+  | 'jd-radar'
+  | 'company-board'
+  | 'weakness-book'
+  | 'gate-lab';
 
 export interface ToolNavItem {
   id: ToolId;
@@ -49,6 +56,22 @@ export const TOOL_ITEMS: ToolNavItem[] = [
     blurb: 'JD 黑话风险识别 + 多岗位匹配度雷达与技能缺口',
     keywords: 'jd radar 黑话 排雷 雷达 岗位 匹配 优先级 技能词',
     icon: 'target',
+    group: 'career',
+  },
+  {
+    id: 'company-board',
+    label: '目标公司与批量 JD',
+    blurb: '目标公司投递看板、批量 JD 解析与一岗一版简历 DAG',
+    keywords: 'company board jd dag 目标公司 批量 投递 看板 一岗一版 简历',
+    icon: 'layers',
+    group: 'career',
+  },
+  {
+    id: 'weakness-book',
+    label: '错题本与薄弱闯关',
+    blurb: '高频薄弱主张沉淀、专项复盘与薄弱项闯关练习',
+    keywords: 'weakness book 错题本 薄弱 闯关 复盘 复习 错题',
+    icon: 'zap',
     group: 'career',
   },
   {

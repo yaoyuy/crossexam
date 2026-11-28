@@ -95,6 +95,8 @@ import { Icon } from './components/Icon.tsx';
 const PracticeStudioPage = lazy(() => import('./components/tools/PracticeStudioPage.tsx'));
 const ResumeScannerPage = lazy(() => import('./components/tools/ResumeScannerPage.tsx'));
 const JdRadarPage = lazy(() => import('./components/tools/JdRadarPage.tsx'));
+const CompanyBoardPage = lazy(() => import('./components/tools/CompanyBoardPage.tsx'));
+const WeaknessBookPage = lazy(() => import('./components/tools/WeaknessBookPage.tsx'));
 const GateLabPage = lazy(() => import('./components/tools/GateLabPage.tsx'));
 const PlaybooksPage = lazy(() => import('./components/tools/PlaybooksPage.tsx'));
 import { CommandPalette } from './components/CommandPalette.tsx';
@@ -1959,6 +1961,10 @@ export function App() {
                     handlePickPage('intake');
                   }}
                 />
+              ) : activeTool === 'company-board' ? (
+                <CompanyBoardPage />
+              ) : activeTool === 'weakness-book' ? (
+                <WeaknessBookPage />
               ) : activeTool === 'gate-lab' ? (
                 <GateLabPage />
               ) : (
@@ -2245,6 +2251,7 @@ export function App() {
                 health={health}
                 runMode={runMode}
                 onOpenProvider={handleOpenProvider}
+                onBackupRestored={() => void refreshSessions()}
               />
             </div>
           ) : null}

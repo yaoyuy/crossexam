@@ -1,7 +1,75 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Icon } from '../Icon.tsx';
 
+type LabMode = 'gates' | 'eval';
 type GateTab = 'L1' | 'L2' | 'L3' | 'L4';
+
+interface EvalJdRiskMetrics {
+  total: number;
+  precision: number;
+  recall: number;
+  f1: number;
+  accuracy: number;
+  categoryAccuracy: number;
+}
+
+interface EvalFactGuardMetrics {
+  total: number;
+  precision: number;
+  recall: number;
+  f1: number;
+  accuracy: number;
+  violationKindAccuracy: number;
+}
+
+interface EvalDiscreteRubricMetrics {
+  totalCases: number;
+  dimensionTotal: number;
+  dimensionAccuracy: number;
+  triStateAccuracy: number;
+  passAccuracy: number;
+}
+
+interface EvalCatalogMetrics {
+  totalCases: number;
+  shardCount: number;
+  indexedRoles: number;
+  recallAt5: number;
+  ndcgAt5: number;
+  mrrAt5: number;
+}
+
+interface EvalSummaryPayload {
+  ready: boolean;
+  cached?: boolean;
+  version?: string;
+  generatedAt?: string;
+  evaluatedAt?: string;
+  elapsedMs?: number;
+  threshold?: number;
+  totalCases?: number;
+  allPassed?: boolean;
+  gates?: Record<string, boolean>;
+  metrics?: {
+    jdRisk: EvalJdRiskMetrics;
+    factGuard: EvalFactGuardMetrics;
+    discreteRubric: EvalDiscreteRubricMetrics;
+    catalogRetrieval: EvalCatalogMetrics;
+  };
+  details?: {
+    jdRisk?: Array<{ id: string; label: string; passed: boolean; totalHits: number }>;
+    factGuard?: Array<{ id: string; label: string; passed: boolean; expectPassed: boolean; actualPassed: boolean }>;
+    discreteRubric?: Array<{ id: string; label: string; passed: boolean; actual?: { weightedScore: number } }>;
+    catalogRetrieval?: Array<{ id: string; query: string; recallAt5: number; ndcgAt5: number; firstRank: number }>;
+  };
+  message?: string;
+  error?: string;
+}
+
+function formatPct(val: number | undefined): string {
+  if (typeof val !== 'number' || Number.isNaN(val)) return '--';
+  return `${(val * 100).toFixed(1)}%`;
+}
 
 interface GateVerdict {
   pass: boolean;
@@ -212,14 +280,55 @@ function evaluateGate(tab: GateTab, resume: string, input: string): GateVerdict 
 }
 
 export default function GateLabPage() {
+  const [labMode, setLabMode] = useState<LabMode>('gates');
   const [tab, setTab] = useState<GateTab>('L1');
   const [resume, setResume] = useState<string>(BASE_RESUME);
   const [input, setInput] = useState<string>('核心接口 P99 延迟从 420ms 降至 165ms');
   const [activePreset, setActivePreset] = useState<string | null>(null);
 
+  // 离线评测基准状态
+  const [evalData, setEvalData] = useState<EvalSummaryPayload | null>(null);
+  const [evalLoading, setEvalLoading] = useState<boolean>(false);
+  const [evalError, setEvalError] = useState<string | null>(null);
+  const [evalRefreshedNotice, setEvalRefreshedNotice] = useState<boolean>(false);
+  const [expandedEvalTask, setExpandedEvalTask] = useState<string | null>(null);
+
+  const loadEvalSummary = useCallback(async (refresh = false) => {
+    setEvalLoading(true);
+    setEvalError(null);
+    try {
+      const url = refresh ? '/api/eval/summary?refresh=1' : '/api/eval/summary';
+      const res = await fetch(url);
+      if (!res.ok) {
+        throw new Error(`评测接口返回 HTTP ${res.status}`);
+      }
+      const data = (await res.json()) as EvalSummaryPayload;
+      setEvalData(data);
+      if (refresh && data.ready) {
+        setEvalRefreshedNotice(true);
+        window.setTimeout(() => setEvalRefreshedNotice(false), 2600);
+      }
+    } catch (err) {
+      setEvalError(
+        err instanceof Error
+          ? err.message
+          : '无法连接到本地评测接口，请在项目根目录运行 npm run eval 或启动本地服务。',
+      );
+    } finally {
+      setEvalLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (labMode === 'eval' && evalData === null && !evalLoading && evalError === null) {
+      void loadEvalSummary(false);
+    }
+  }, [labMode, evalData, evalLoading, evalError, loadEvalSummary]);
+
   const verdict = useMemo(() => evaluateGate(tab, resume, input), [tab, resume, input]);
 
   const applyPreset = (preset: AttackPreset) => {
+    setLabMode('gates');
     setTab(preset.tab);
     setResume(preset.resume);
     setInput(preset.input);
@@ -228,7 +337,13 @@ export default function GateLabPage() {
 
   return (
     <div className="mx-auto flex w-full max-w-[1280px] flex-col gap-5" data-tool-page="gate-lab">
-      <header className="card flex flex-col gap-4 p-5">
+      <header
+        className="flex flex-col gap-4 rounded-[18px] bg-[var(--cx-surface)] p-5"
+        style={{
+          border: '1px solid rgba(45,40,34,0.08)',
+          boxShadow: '0 2px 10px rgba(45,40,34,0.04)',
+        }}
+      >
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex items-start gap-3">
             <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[12px] bg-[var(--cx-err-bg)] text-[var(--cx-err-fg)]">
@@ -236,147 +351,633 @@ export default function GateLabPage() {
             </span>
             <div>
               <div className="flex flex-wrap items-center gap-2">
-                <h1 className="text-[18px] font-semibold tracking-tight text-ink-100">意图闸门实验室</h1>
-                <span className="badge badge-ember">L1–L4 确定性拦截沙盘</span>
+                <h1 className="text-[18px] font-semibold tracking-tight text-ink-100">
+                  意图闸门实验室与离线评测沙盒
+                </h1>
+                <span className="badge badge-ember">
+                  {labMode === 'gates' ? 'L1–L4 确定性拦截沙盘' : '40 条黄金样例 · 离线实测'}
+                </span>
               </div>
               <p className="mt-1 text-[13px] text-ink-400">
-                现场试攻 CrossExam 四层确定性闸门：不靠模型自觉，用代码把幻觉、连珠炮和简历造假拦在门外。
+                {labMode === 'gates'
+                  ? '现场试攻 CrossExam 四层确定性闸门：不靠模型自觉，用代码把幻觉、连珠炮和简历造假拦在门外。'
+                  : '直连本地 npm run eval 离线评测基准，零 API 费用实时复现 4 大核心引擎的 Precision / Recall / F1 / NDCG@5。'}
               </p>
             </div>
           </div>
+
+          {/* 顶部 Apple 分段切换 */}
+          <div
+            role="radiogroup"
+            aria-label="沙盒模式切换"
+            className="inline-flex items-center rounded-[11px] bg-[var(--cx-surface-2)] p-1"
+          >
+            {(
+              [
+                ['gates', 'L1–L4 意图闸门攻防'],
+                ['eval', '离线评测基准 (npm run eval)'],
+              ] as const
+            ).map(([val, label]) => {
+              const active = labMode === val;
+              return (
+                <button
+                  key={val}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  onClick={() => setLabMode(val)}
+                  className={
+                    'cursor-pointer rounded-[8px] px-3.5 py-1.5 text-[12.5px] font-medium transition-all ' +
+                    (active
+                      ? 'bg-[var(--cx-surface)] text-ink-100 shadow-xs'
+                      : 'text-ink-400 hover:text-ink-100')
+                  }
+                >
+                  {label}
+                </button>
+              );
+            })}
+          </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 border-t border-[var(--cx-hair)] pt-3.5">
-          <span className="text-[12px] font-medium text-ink-400">一键攻击用例：</span>
-          {ATTACK_PRESETS.map((preset) => {
-            const isSelected = activePreset === preset.id;
-            return (
-              <button
-                key={preset.id}
-                type="button"
-                onClick={() => applyPreset(preset)}
-                className={
-                  'chip cursor-pointer transition-colors ' +
-                  (isSelected
-                    ? 'border-ember-500 bg-[var(--cx-ember-bg)] text-ember-500 font-medium'
-                    : '')
-                }
-              >
-                <span
+        {labMode === 'gates' ? (
+          <div className="flex flex-wrap items-center gap-2 border-t border-[var(--cx-hair)] pt-3.5">
+            <span className="text-[12px] font-medium text-ink-400">一键攻击用例：</span>
+            {ATTACK_PRESETS.map((preset) => {
+              const isSelected = activePreset === preset.id;
+              return (
+                <button
+                  key={preset.id}
+                  type="button"
+                  onClick={() => applyPreset(preset)}
                   className={
-                    'inline-block h-1.5 w-1.5 rounded-full ' +
-                    (preset.kind === 'attack' ? 'bg-rose-ink' : 'bg-mint-500')
+                    'chip cursor-pointer transition-colors ' +
+                    (isSelected
+                      ? 'border-ember-500 bg-[var(--cx-ember-bg)] text-ember-500 font-medium'
+                      : '')
                   }
-                />
-                {preset.label}
-              </button>
-            );
-          })}
-        </div>
+                >
+                  <span
+                    className={
+                      'inline-block h-1.5 w-1.5 rounded-full ' +
+                      (preset.kind === 'attack' ? 'bg-rose-ink' : 'bg-mint-500')
+                    }
+                  />
+                  {preset.label}
+                </button>
+              );
+            })}
+          </div>
+        ) : null}
       </header>
 
-      {/* 4 个交互 Tab */}
-      <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4" role="tablist" aria-label="四层意图闸门">
-        {TAB_META.map((item) => {
-          const active = tab === item.id;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              role="tab"
-              aria-selected={active}
-              onClick={() => {
-                setTab(item.id);
-                setActivePreset(null);
+      {labMode === 'gates' ? (
+        <>
+          {/* 4 个交互 Tab */}
+          <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4" role="tablist" aria-label="四层意图闸门">
+            {TAB_META.map((item) => {
+              const active = tab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => {
+                    setTab(item.id);
+                    setActivePreset(null);
+                  }}
+                  className={
+                    'cursor-pointer rounded-[18px] bg-[var(--cx-surface)] p-3.5 text-left transition-all ' +
+                    (active
+                      ? 'border border-ember-500 bg-[var(--cx-ember-bg)]'
+                      : 'border border-[var(--cx-hair)] hover:bg-[var(--cx-surface-subtle)]')
+                  }
+                >
+                  <div className="flex items-center justify-between">
+                    <span className={'text-[13.5px] font-semibold ' + (active ? 'text-ember-500' : 'text-ink-100')}>
+                      {item.title}
+                    </span>
+                    <span className="font-mono text-[11px] text-ink-400">{item.id}</span>
+                  </div>
+                  <p className="mt-1 text-[12px] text-ink-400">{item.subtitle}</p>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="grid gap-5 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)]">
+            <section
+              className="flex flex-col gap-4 rounded-[18px] bg-[var(--cx-surface)] p-5"
+              style={{
+                border: '1px solid rgba(45,40,34,0.08)',
+                boxShadow: '0 2px 10px rgba(45,40,34,0.04)',
               }}
-              className={
-                'card cursor-pointer p-3.5 text-left transition-all ' +
-                (active
-                  ? 'border-ember-500 bg-[var(--cx-ember-bg)]'
-                  : 'hover:bg-[var(--cx-surface-subtle)]')
-              }
             >
-              <div className="flex items-center justify-between">
-                <span className={'text-[13.5px] font-semibold ' + (active ? 'text-ember-500' : 'text-ink-100')}>
-                  {item.title}
-                </span>
-                <span className="font-mono text-[11px] text-ink-400">{item.id}</span>
+              <div>
+                <label className="mb-1.5 block text-[13px] font-semibold text-ink-100">
+                  {tab === 'L4' ? '简历原始表述（基线）' : '简历原文（事实基准）'}
+                </label>
+                <textarea
+                  className="field min-h-[110px] resize-y text-[13px] leading-relaxed"
+                  value={resume}
+                  onChange={(e) => setResume(e.target.value)}
+                />
               </div>
-              <p className="mt-1 text-[12px] text-ink-400">{item.subtitle}</p>
-            </button>
-          );
-        })}
-      </div>
+              <div>
+                <label className="mb-1.5 block text-[13px] font-semibold text-ink-100">
+                  {tab === 'L1'
+                    ? '待检测引文（必须是原文连续子串）'
+                    : tab === 'L2'
+                      ? '待检测追问句（仅允许单问）'
+                      : tab === 'L3'
+                        ? '待检测陈述/裁决文本（核验臆造实体）'
+                        : '待检测改写建议（禁止升格与造假）'}
+                </label>
+                <textarea
+                  className="field min-h-[120px] resize-y text-[13px] leading-relaxed"
+                  value={input}
+                  onChange={(e) => setInput(e.target.value)}
+                />
+              </div>
+            </section>
 
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)]">
-        <section className="card flex flex-col gap-4 p-5">
-          <div>
-            <label className="mb-1.5 block text-[13px] font-semibold text-ink-100">
-              {tab === 'L4' ? '简历原始表述（基线）' : '简历原文（事实基准）'}
-            </label>
-            <textarea
-              className="field min-h-[110px] resize-y text-[13px] leading-relaxed"
-              value={resume}
-              onChange={(e) => setResume(e.target.value)}
-            />
-          </div>
-          <div>
-            <label className="mb-1.5 block text-[13px] font-semibold text-ink-100">
-              {tab === 'L1'
-                ? '待检测引文（必须是原文连续子串）'
-                : tab === 'L2'
-                  ? '待检测追问句（仅允许单问）'
-                  : tab === 'L3'
-                    ? '待检测陈述/裁决文本（核验臆造实体）'
-                    : '待检测改写建议（禁止升格与造假）'}
-            </label>
-            <textarea
-              className="field min-h-[120px] resize-y text-[13px] leading-relaxed"
-              value={input}
-              onChange={(e) => setInput(e.target.value)}
-            />
-          </div>
-        </section>
+            {/* 实时红/绿拦截裁决卡 */}
+            <section
+              className="flex flex-col justify-between gap-4 rounded-[18px] bg-[var(--cx-surface)] p-5"
+              style={{
+                border: '1px solid rgba(45,40,34,0.08)',
+                boxShadow: '0 2px 10px rgba(45,40,34,0.04)',
+              }}
+            >
+              <div className="flex flex-col gap-4">
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="text-[14px] font-semibold text-ink-100">实时闸门裁决卡</h2>
+                  <span className="font-mono text-[11.5px] text-ink-400">{verdict.ruleCode}</span>
+                </div>
 
-        {/* 实时红/绿拦截裁决卡 */}
-        <section className="card flex flex-col justify-between gap-4 p-5">
-          <div className="flex flex-col gap-4">
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="text-[14px] font-semibold text-ink-100">实时闸门裁决卡</h2>
-              <span className="font-mono text-[11.5px] text-ink-400">{verdict.ruleCode}</span>
+                <div
+                  className={
+                    'rounded-[14px] border p-4 ' +
+                    (verdict.pass
+                      ? 'border-mint-500/30 bg-[var(--cx-ok-bg)] text-[var(--cx-ok-fg)]'
+                      : 'border-rose-ink/30 bg-[var(--cx-err-bg)] text-[var(--cx-err-fg)]')
+                  }
+                >
+                  <div className="flex items-center gap-2 text-[15px] font-semibold">
+                    <Icon name={verdict.pass ? 'check' : 'alert'} size={18} />
+                    <span>{verdict.headline}</span>
+                  </div>
+                  <p className="mt-2 text-[13px] leading-relaxed opacity-95">{verdict.detail}</p>
+                </div>
+
+                <div className="rounded-[12px] border border-[var(--cx-hair)] bg-[var(--cx-surface-subtle)] p-3.5 text-[13px]">
+                  <p className="text-[11.5px] font-semibold text-ink-400">命中证据</p>
+                  <p className="mt-1 font-mono text-[12.5px] text-ink-100">{verdict.evidence}</p>
+                </div>
+
+                <div className="rounded-[12px] border border-[var(--cx-hair)] bg-[var(--cx-surface-subtle)] p-3.5 text-[13px]">
+                  <p className="text-[11.5px] font-semibold text-ink-400">闸门处置动作</p>
+                  <p className="mt-1 text-ink-200">{verdict.fixHint}</p>
+                </div>
+              </div>
+
+              <p className="border-t border-[var(--cx-hair)] pt-3 text-[12px] text-ink-400">
+                与服务端核心闸门同口径：任何拦截均会落入事件台账与报告审计表，不静默放行。
+              </p>
+            </section>
+          </div>
+        </>
+      ) : (
+        /* 离线评测基准可视化面板 */
+        <section
+          data-shot="eval-benchmark-panel"
+          className="flex flex-col gap-5"
+        >
+          {/* 评测总览控制栏 */}
+          <div
+            className="flex flex-wrap items-center justify-between gap-4 rounded-[18px] bg-[var(--cx-surface)] p-5"
+            style={{
+              border: '1px solid rgba(45,40,34,0.08)',
+              boxShadow: '0 2px 10px rgba(45,40,34,0.04)',
+            }}
+          >
+            <div className="flex flex-wrap items-center gap-3">
+              <span
+                className={
+                  'inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[12.5px] font-semibold ' +
+                  (evalData?.ready && evalData.allPassed
+                    ? 'bg-[var(--cx-ok-bg)] text-[var(--cx-ok-fg)]'
+                    : evalData?.ready
+                      ? 'bg-[var(--cx-warn-bg)] text-[var(--cx-warn-fg)]'
+                      : 'bg-[var(--cx-surface-2)] text-ink-300')
+                }
+              >
+                <Icon
+                  name={evalData?.ready && evalData.allPassed ? 'check' : 'shield'}
+                  size={14}
+                />
+                {evalLoading
+                  ? '正在运行离线评测…'
+                  : evalData?.ready
+                    ? evalData.allPassed
+                      ? '全部 10 项质量闸门通过'
+                      : '部分指标未达阈值'
+                    : '等待评测结果'}
+              </span>
+
+              {evalData?.ready ? (
+                <div className="flex flex-wrap items-center gap-2 text-[12px] text-ink-400 tabular-nums">
+                  <span>黄金样例：{evalData.totalCases ?? 40} 条</span>
+                  <span>·</span>
+                  <span>达标阈值：≥ {formatPct(evalData.threshold ?? 0.85)}</span>
+                  <span>·</span>
+                  <span>耗时：{evalData.elapsedMs ?? 0} ms</span>
+                  <span>·</span>
+                  <span>{evalData.cached ? '缓存命中' : '实时计算'}</span>
+                </div>
+              ) : null}
             </div>
 
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={evalLoading}
+                onClick={() => void loadEvalSummary(true)}
+                className="btn btn-primary py-1.5 text-[12.5px]"
+              >
+                <Icon name={evalRefreshedNotice ? 'check' : 'zap'} size={14} />
+                {evalLoading
+                  ? '评测运行中…'
+                  : evalRefreshedNotice
+                    ? '✓ 已刷新实测结果'
+                    : '重新运行评测 (?refresh=1)'}
+              </button>
+            </div>
+          </div>
+
+          {/* 错误或未就绪内联恢复卡片 */}
+          {evalError || (evalData && !evalData.ready) ? (
             <div
-              className={
-                'rounded-[14px] border p-4 ' +
-                (verdict.pass
-                  ? 'border-mint-500/30 bg-[var(--cx-ok-bg)] text-[var(--cx-ok-fg)]'
-                  : 'border-rose-ink/30 bg-[var(--cx-err-bg)] text-[var(--cx-err-fg)]')
-              }
+              role="alert"
+              className="flex flex-wrap items-center justify-between gap-4 rounded-[18px] bg-[var(--cx-surface)] p-5"
+              style={{
+                border: '1px solid rgba(201,52,43,0.24)',
+                boxShadow: '0 2px 10px rgba(45,40,34,0.04)',
+              }}
             >
-              <div className="flex items-center gap-2 text-[15px] font-semibold">
-                <Icon name={verdict.pass ? 'check' : 'alert'} size={18} />
-                <span>{verdict.headline}</span>
+              <div>
+                <h2 className="text-[14.5px] font-semibold text-ink-100">离线评测接口暂不可用</h2>
+                <p className="mt-1 text-[12.5px] text-ink-400">
+                  {evalError ?? evalData?.error ?? evalData?.message ?? '评测脚本尚未返回有效结果。'}
+                </p>
               </div>
-              <p className="mt-2 text-[13px] leading-relaxed opacity-95">{verdict.detail}</p>
+              <button
+                type="button"
+                onClick={() => void loadEvalSummary(true)}
+                className="btn btn-primary text-[12.5px]"
+              >
+                重试评测
+              </button>
             </div>
+          ) : null}
 
-            <div className="rounded-[12px] border border-[var(--cx-hair)] bg-[var(--cx-surface-subtle)] p-3.5 text-[13px]">
-              <p className="text-[11.5px] font-semibold text-ink-400">命中证据</p>
-              <p className="mt-1 font-mono text-[12.5px] text-ink-100">{verdict.evidence}</p>
+          {/* 4 大核心任务实测指标卡片 */}
+          {evalData?.ready && evalData.metrics ? (
+            <div className="grid gap-4 md:grid-cols-2">
+              {/* 任务 1：JD 风险识别 */}
+              <article
+                className="flex flex-col gap-3.5 rounded-[18px] bg-[var(--cx-surface)] p-5"
+                style={{
+                  border: '1px solid rgba(45,40,34,0.08)',
+                  boxShadow: '0 2px 10px rgba(45,40,34,0.04)',
+                }}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <h3 className="text-[15px] font-semibold text-ink-100">
+                      1. JD 黑话与风险识别引擎
+                    </h3>
+                    <p className="mt-0.5 text-[12px] text-ink-400 tabular-nums">
+                      黄金样例 {evalData.metrics.jdRisk.total} 条 · 8 类风险规则确定性检测
+                    </p>
+                  </div>
+                  <span className="rounded-full bg-[var(--cx-ok-bg)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--cx-ok-fg)]">
+                    分类准确率 {formatPct(evalData.metrics.jdRisk.categoryAccuracy)}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                  {(
+                    [
+                      ['Precision', evalData.metrics.jdRisk.precision],
+                      ['Recall', evalData.metrics.jdRisk.recall],
+                      ['F1 Score', evalData.metrics.jdRisk.f1],
+                      ['Accuracy', evalData.metrics.jdRisk.accuracy],
+                    ] as const
+                  ).map(([label, val]) => (
+                    <div
+                      key={label}
+                      className="rounded-[12px] border border-[var(--cx-hair)] bg-[var(--cx-surface-subtle)] p-2.5"
+                    >
+                      <p className="text-[11px] text-ink-400">{label}</p>
+                      <p className="mt-1 font-mono text-[16px] font-semibold text-ink-100 tabular-nums">
+                        {formatPct(val)}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+
+                {evalData.details?.jdRisk && evalData.details.jdRisk.length > 0 ? (
+                  <div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setExpandedEvalTask((curr) => (curr === 'jdRisk' ? null : 'jdRisk'))
+                      }
+                      className="inline-flex cursor-pointer items-center gap-1 text-[12px] font-medium text-ember-500 hover:underline"
+                    >
+                      <Icon
+                        name={expandedEvalTask === 'jdRisk' ? 'chevron-down' : 'chevron-right'}
+                        size={13}
+                      />
+                      {expandedEvalTask === 'jdRisk' ? '收起样例明细' : '查看样例明细'}
+                    </button>
+                    {expandedEvalTask === 'jdRisk' ? (
+                      <ul className="mt-2 flex flex-col gap-1.5 border-t border-[var(--cx-hair)] pt-2 text-[12px]">
+                        {evalData.details.jdRisk.map((c) => (
+                          <li key={c.id} className="flex items-center justify-between gap-2">
+                            <span className="truncate text-ink-200">
+                              <span className="font-mono text-ink-400">{c.id}</span> {c.label}
+                            </span>
+                            <span
+                              className={
+                                'shrink-0 rounded-full px-2 py-0.5 text-[10.5px] font-semibold ' +
+                                (c.passed
+                                  ? 'bg-[var(--cx-ok-bg)] text-[var(--cx-ok-fg)]'
+                                  : 'bg-[var(--cx-err-bg)] text-[var(--cx-err-fg)]')
+                              }
+                            >
+                              {c.passed ? '通过' : '未通过'}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : null}
+                  </div>
+                ) : null}
+              </article>
+
+              {/* 任务 2：factGuard 防偷换 */}
+              <article
+                className="flex flex-col gap-3.5 rounded-[18px] bg-[var(--cx-surface)] p-5"
+                style={{
+                  border: '1px solid rgba(45,40,34,0.08)',
+                  boxShadow: '0 2px 10px rgba(45,40,34,0.04)',
+                }}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <h3 className="text-[15px] font-semibold text-ink-100">
+                      2. factGuard 简历防偷换校验
+                    </h3>
+                    <p className="mt-0.5 text-[12px] text-ink-400 tabular-nums">
+                      黄金样例 {evalData.metrics.factGuard.total} 条 · 职责升格与数字造假拦截
+                    </p>
+                  </div>
+                  <span className="rounded-full bg-[var(--cx-ok-bg)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--cx-ok-fg)]">
+                    类型准确率 {formatPct(evalData.metrics.factGuard.violationKindAccuracy)}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                  {(
+                    [
+                      ['Precision', evalData.metrics.factGuard.precision],
+                      ['Recall', evalData.metrics.factGuard.recall],
+                      ['F1 Score', evalData.metrics.factGuard.f1],
+                      ['Accuracy', evalData.metrics.factGuard.accuracy],
+                    ] as const
+                  ).map(([label, val]) => (
+                    <div
+                      key={label}
+                      className="rounded-[12px] border border-[var(--cx-hair)] bg-[var(--cx-surface-subtle)] p-2.5"
+                    >
+                      <p className="text-[11px] text-ink-400">{label}</p>
+                      <p className="mt-1 font-mono text-[16px] font-semibold text-ink-100 tabular-nums">
+                        {formatPct(val)}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+
+                {evalData.details?.factGuard && evalData.details.factGuard.length > 0 ? (
+                  <div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setExpandedEvalTask((curr) => (curr === 'factGuard' ? null : 'factGuard'))
+                      }
+                      className="inline-flex cursor-pointer items-center gap-1 text-[12px] font-medium text-ember-500 hover:underline"
+                    >
+                      <Icon
+                        name={expandedEvalTask === 'factGuard' ? 'chevron-down' : 'chevron-right'}
+                        size={13}
+                      />
+                      {expandedEvalTask === 'factGuard' ? '收起样例明细' : '查看样例明细'}
+                    </button>
+                    {expandedEvalTask === 'factGuard' ? (
+                      <ul className="mt-2 flex flex-col gap-1.5 border-t border-[var(--cx-hair)] pt-2 text-[12px]">
+                        {evalData.details.factGuard.map((c) => (
+                          <li key={c.id} className="flex items-center justify-between gap-2">
+                            <span className="truncate text-ink-200">
+                              <span className="font-mono text-ink-400">{c.id}</span> {c.label}
+                            </span>
+                            <span
+                              className={
+                                'shrink-0 rounded-full px-2 py-0.5 text-[10.5px] font-semibold ' +
+                                (c.passed
+                                  ? 'bg-[var(--cx-ok-bg)] text-[var(--cx-ok-fg)]'
+                                  : 'bg-[var(--cx-err-bg)] text-[var(--cx-err-fg)]')
+                              }
+                            >
+                              {c.passed ? '通过' : '未通过'}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : null}
+                  </div>
+                ) : null}
+              </article>
+
+              {/* 任务 3：离散 Rubric */}
+              <article
+                className="flex flex-col gap-3.5 rounded-[18px] bg-[var(--cx-surface)] p-5"
+                style={{
+                  border: '1px solid rgba(45,40,34,0.08)',
+                  boxShadow: '0 2px 10px rgba(45,40,34,0.04)',
+                }}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <h3 className="text-[15px] font-semibold text-ink-100">
+                      3. 离散三维 Rubric 评分引擎
+                    </h3>
+                    <p className="mt-0.5 text-[12px] text-ink-400 tabular-nums">
+                      黄金样例 {evalData.metrics.discreteRubric.totalCases} 条 · 覆盖{' '}
+                      {evalData.metrics.discreteRubric.dimensionTotal} 个 D/E/L 离散维度
+                    </p>
+                  </div>
+                  <span className="rounded-full bg-[var(--cx-ok-bg)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--cx-ok-fg)]">
+                    职级达标校准
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-3 gap-2.5">
+                  {(
+                    [
+                      ['维度 Accuracy', evalData.metrics.discreteRubric.dimensionAccuracy],
+                      ['三态准确率', evalData.metrics.discreteRubric.triStateAccuracy],
+                      ['达标判定 Accuracy', evalData.metrics.discreteRubric.passAccuracy],
+                    ] as const
+                  ).map(([label, val]) => (
+                    <div
+                      key={label}
+                      className="rounded-[12px] border border-[var(--cx-hair)] bg-[var(--cx-surface-subtle)] p-2.5"
+                    >
+                      <p className="text-[11px] text-ink-400">{label}</p>
+                      <p className="mt-1 font-mono text-[16px] font-semibold text-ink-100 tabular-nums">
+                        {formatPct(val)}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+
+                {evalData.details?.discreteRubric && evalData.details.discreteRubric.length > 0 ? (
+                  <div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setExpandedEvalTask((curr) =>
+                          curr === 'discreteRubric' ? null : 'discreteRubric',
+                        )
+                      }
+                      className="inline-flex cursor-pointer items-center gap-1 text-[12px] font-medium text-ember-500 hover:underline"
+                    >
+                      <Icon
+                        name={expandedEvalTask === 'discreteRubric' ? 'chevron-down' : 'chevron-right'}
+                        size={13}
+                      />
+                      {expandedEvalTask === 'discreteRubric' ? '收起样例明细' : '查看样例明细'}
+                    </button>
+                    {expandedEvalTask === 'discreteRubric' ? (
+                      <ul className="mt-2 flex flex-col gap-1.5 border-t border-[var(--cx-hair)] pt-2 text-[12px]">
+                        {evalData.details.discreteRubric.map((c) => (
+                          <li key={c.id} className="flex items-center justify-between gap-2">
+                            <span className="truncate text-ink-200">
+                              <span className="font-mono text-ink-400">{c.id}</span> {c.label}
+                            </span>
+                            <span
+                              className={
+                                'shrink-0 rounded-full px-2 py-0.5 text-[10.5px] font-semibold ' +
+                                (c.passed
+                                  ? 'bg-[var(--cx-ok-bg)] text-[var(--cx-ok-fg)]'
+                                  : 'bg-[var(--cx-err-bg)] text-[var(--cx-err-fg)]')
+                              }
+                            >
+                              {c.passed ? '通过' : '未通过'}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : null}
+                  </div>
+                ) : null}
+              </article>
+
+              {/* 任务 4：160 岗位检索 */}
+              <article
+                className="flex flex-col gap-3.5 rounded-[18px] bg-[var(--cx-surface)] p-5"
+                style={{
+                  border: '1px solid rgba(45,40,34,0.08)',
+                  boxShadow: '0 2px 10px rgba(45,40,34,0.04)',
+                }}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <h3 className="text-[15px] font-semibold text-ink-100">
+                      4. 160 岗位题库跨行业检索
+                    </h3>
+                    <p className="mt-0.5 text-[12px] text-ink-400 tabular-nums">
+                      黄金查询 {evalData.metrics.catalogRetrieval.totalCases} 条 · 索引{' '}
+                      {evalData.metrics.catalogRetrieval.shardCount} 行业{' '}
+                      {evalData.metrics.catalogRetrieval.indexedRoles} 岗位
+                    </p>
+                  </div>
+                  <span className="rounded-full bg-[var(--cx-ok-bg)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--cx-ok-fg)]">
+                    零 API 离线召回
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-3 gap-2.5">
+                  {(
+                    [
+                      ['Recall@5', evalData.metrics.catalogRetrieval.recallAt5],
+                      ['NDCG@5', evalData.metrics.catalogRetrieval.ndcgAt5],
+                      ['MRR@5', evalData.metrics.catalogRetrieval.mrrAt5],
+                    ] as const
+                  ).map(([label, val]) => (
+                    <div
+                      key={label}
+                      className="rounded-[12px] border border-[var(--cx-hair)] bg-[var(--cx-surface-subtle)] p-2.5"
+                    >
+                      <p className="text-[11px] text-ink-400">{label}</p>
+                      <p className="mt-1 font-mono text-[16px] font-semibold text-ink-100 tabular-nums">
+                        {formatPct(val)}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+
+                {evalData.details?.catalogRetrieval && evalData.details.catalogRetrieval.length > 0 ? (
+                  <div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setExpandedEvalTask((curr) =>
+                          curr === 'catalogRetrieval' ? null : 'catalogRetrieval',
+                        )
+                      }
+                      className="inline-flex cursor-pointer items-center gap-1 text-[12px] font-medium text-ember-500 hover:underline"
+                    >
+                      <Icon
+                        name={expandedEvalTask === 'catalogRetrieval' ? 'chevron-down' : 'chevron-right'}
+                        size={13}
+                      />
+                      {expandedEvalTask === 'catalogRetrieval' ? '收起查询明细' : '查看查询明细'}
+                    </button>
+                    {expandedEvalTask === 'catalogRetrieval' ? (
+                      <ul className="mt-2 flex flex-col gap-1.5 border-t border-[var(--cx-hair)] pt-2 text-[12px]">
+                        {evalData.details.catalogRetrieval.map((c) => (
+                          <li key={c.id} className="flex items-center justify-between gap-2">
+                            <span className="truncate text-ink-200">
+                              <span className="font-mono text-ink-400">{c.id}</span> {c.query}
+                            </span>
+                            <span className="shrink-0 font-mono text-[11px] text-ink-300 tabular-nums">
+                              R@5 {formatPct(c.recallAt5)} · NDCG {formatPct(c.ndcgAt5)}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : null}
+                  </div>
+                ) : null}
+              </article>
             </div>
-
-            <div className="rounded-[12px] border border-[var(--cx-hair)] bg-[var(--cx-surface-subtle)] p-3.5 text-[13px]">
-              <p className="text-[11.5px] font-semibold text-ink-400">闸门处置动作</p>
-              <p className="mt-1 text-ink-200">{verdict.fixHint}</p>
-            </div>
-          </div>
-
-          <p className="border-t border-[var(--cx-hair)] pt-3 text-[12px] text-ink-400">
-            与服务端核心闸门同口径：任何拦截均会落入事件台账与报告审计表，不静默放行。
-          </p>
+          ) : null}
         </section>
-      </div>
+      )}
     </div>
   );
 }

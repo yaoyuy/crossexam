@@ -40,6 +40,22 @@ const READINESS_CAPSULES: {
     tag: '限时演练',
     icon: 'play',
   },
+  {
+    id: 'company-board',
+    shot: 'home-quick-company-board',
+    title: '目标公司与一岗一版 DAG',
+    subtitle: '批量 JD 解析 · 投递看板 · 一岗一版简历派生',
+    tag: '一岗一版',
+    icon: 'layers',
+  },
+  {
+    id: 'weakness-book',
+    shot: 'home-quick-weakness-book',
+    title: '错题本闯关',
+    subtitle: '薄弱主张错题沉淀 · 专项复盘与闯关演练',
+    tag: '薄弱闯关',
+    icon: 'zap',
+  },
 ];
 
 function shortTime(iso: string): string {
@@ -412,11 +428,11 @@ export function HomePage(props: {
               </span>
             </div>
             <span className="text-[12px] text-ink-400">
-              直达题库剧本、JD 排雷与限时口述演练
+              直达题库剧本、目标公司 DAG、错题闯关与限时演练
             </span>
           </div>
 
-          <div className="grid gap-3 md:grid-cols-3">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {READINESS_CAPSULES.map((capsule) => (
               <button
                 key={capsule.id}
