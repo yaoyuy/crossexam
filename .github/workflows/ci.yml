@@ -4,11 +4,11 @@ name: CI
 # 「在别人的机器上、干净检出、没有缓存与临时文件」时还成不成立。
 #
 # 两个 job 分工明确：
-#   gate     在 Ubuntu 上跑类型 / 测试 / 冒烟 / 构建 / 性能预算，外加**卡带漂移门禁**；
+#   gate     在 Ubuntu 上跑类型 / 测试 / 冒烟 / 构建 / 性能预算 / 离线评测 / 文档口径门禁，外加**卡带漂移门禁**；
 #   browser  在 Windows 上跑真浏览器点测（系统自带 Edge，脚本自己找得到）。
 #
 # 之所以把漂移门禁放在 gate：演示卡带是按提示词指纹寻址的，改了提示词却忘了重录，
-# 本地看起来一切正常，评委点下去才看到报错。seed:demo 是逐字节确定的，
+# 本地看起来一切正常，在全新环境点下去才看到报错。seed:demo 是逐字节确定的，
 # 所以「重跑一遍再看 git diff 是否为空」就是一条可自动化的判据。
 
 on:
@@ -17,15 +17,21 @@ on:
 
 jobs:
   gate:
-    name: 门禁（类型 / 测试 / 冒烟 / 构建 / 性能预算 / 卡带漂移）
+    name: 门禁（类型 / 测试 / 冒烟 / 构建 / 性能预算 / 离线评测 / 文档口径 / 卡带漂移）
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
       - run: npm ci
       - run: npm run verify
+      - name: 零依赖离线确定性评测基准
+        run: npm run eval
+      - name: 文档口径门禁
+        run: npm run check:docs -- --strict
       - name: 卡带漂移门禁
         run: |
           npm run seed:demo

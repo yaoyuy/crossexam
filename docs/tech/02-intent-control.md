@@ -368,7 +368,7 @@ while (rounds < maxRounds && probeableClaims(budget, panel).length > 0) { ... }
 
 ## 2.8 v2.0 升级：四大 P0 确定性护栏引擎
 
-在 v0.1 四层意图控制基础上，v2.0 版本（`feat/national-v2`）在 `packages/shared/src/` 新增四套零依赖确定性规则引擎，将「防幻觉、防偷换、防黑话误导」从单一简历质询扩展至完整求职准备闭环：
+在 v0.1 四层意图控制基础上，v2.0 版本（已合入 `main`，`v0.1` 基线由只读标签 `v0.1.0-provincial-backup` 保留）在 `packages/shared/src/` 新增四套零依赖确定性规则引擎，将「防幻觉、防偷换、防黑话误导」从单一简历质询扩展至完整求职准备闭环：
 
 | 引擎模块 | 核心机制 | 解决的失控风险 |
 | --- | --- | --- |

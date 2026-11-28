@@ -6,10 +6,10 @@
 
 CrossExam（质询室）：多 Agent 对抗式面试沙盘。详见 [task_plan.md](task_plan.md)。
 
-## 2. 提交规范（**参赛硬要求，最容易被忽视**）
+## 2. 提交规范（核心工程约束）
 
-赛题明文禁止「一次性 initial commit 包含全部功能」，要求
-**每次提交对应一次 AI 核心对话或一个功能模块**。因此：
+禁止「一次性 initial commit 包含全部功能」，要求
+**每次提交对应一次 AI 核心对话或一个功能模块**，确保演进链路可追溯、可逐条审查。因此：
 
 ### 2.1 提交粒度
 - 一个提交 = **一个可独立说明的改动**。宁可拆小，不可合大。
@@ -42,10 +42,13 @@ CrossExam（质询室）：多 Agent 对抗式面试沙盘。详见 [task_plan.m
 ## 4. 验证命令
 
 ```
-npm run verify     # 类型检查 + 测试 + 真进程冒烟 + 构建（提交前必须全绿）
-npm run dev        # 本地起服务
-npm run smoke      # 只跑冒烟：起真实服务进程，走一遍关键 HTTP 路径
-npm run e2e:ui     # 界面点测：真浏览器把每个功能点一遍（需要 Edge/Chrome，较慢，不进 verify）
+npm run verify                  # 五道门禁：类型检查 + 测试 + 真进程冒烟 + 构建 + 性能预算（提交前必须全绿）
+npm run budget                  # 性能预算：起服 / 整场回放 / 报告 / 打包的耗时与体积上界（15 项，已含在 verify 里）
+npm run eval                    # 零依赖离线评测基准：40 条黄金样例评估四大确定性任务
+npm run check:docs -- --strict  # 文档口径门禁：自动比对核心文档中的提交数 / ADR / 卡带 / Node / 测试文件数与相对链接
+npm run dev                     # 本地起服务
+npm run smoke                   # 只跑冒烟：起真实服务进程，走一遍关键 HTTP 路径
+npm run e2e:ui                  # 界面点测：真浏览器把每个功能点一遍（195 项断言，需要 Edge/Chrome，较慢，不进 verify）
 ```
 提交前必须跑 `npm run verify`。红了不许提交。
 
@@ -62,7 +65,7 @@ npm run e2e:ui     # 界面点测：真浏览器把每个功能点一遍（需�
 - 完成一个阶段 → 更新 `task_plan.md` 的阶段表 + 追加 `progress.md` 一条。
 - 有任何新发现 → 写进 `findings.md`（编号 F<N> 递增）。
 - **每个核心功能迭代结束后**，跑一次 `npm run export:prompt` 刷新
-  `docs/prompt-chain/`，这是提交物 #2。
+  `docs/prompt-chain/`，作为 AI 协同研发过程的审计记录留档。
 
 ## 6. 本仓库不接受的事
 
@@ -99,6 +102,6 @@ npm run e2e:ui     # 界面点测：真浏览器把每个功能点一遍（需�
 
 - 代码：只引 MIT / Apache-2.0 / ISC 等宽松许可证的库，保留版权声明；GPL/AGPL 与无许可证代码一律不碰。
 - 创意：可以读别人的开源实现找思路并自己重写，在 ADR 里注明参考来源。
-- **禁止** fork 别人的项目换皮参赛（赛题红线）。
+- **禁止** fork 别人的项目换皮冒充原创。
 - **禁止**批量抓取招聘平台 JD（BOSS 直聘 robots 对通用爬虫几乎全站 Disallow，且用户协议禁止批量抓取）。
   模板 JD 我们自己原创；用户自己的 JD 由用户上传；开放数据集逐个核许可证，CC BY-NC / ND 一律不用。

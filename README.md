@@ -217,7 +217,7 @@ crossexam/
 Hono + `@hono/node-server`（SSE 直播）、`node:sqlite`（Node 内置，v12 schema，零原生依赖）、
 Vite + React 19 + Tailwind v4、zod（模型输出先过 schema 再入库）、vitest。
 
-**分支演进基线**：仓库完整保留 v0.1 基线 `main` 分支与只读标签 `v0.1.0-provincial-backup`，v2.0 全维度升级在 `feat/national-v2` 分支以细粒度提交持续演进（当前 HEAD 共 443 次提交）。
+**分支演进基线**：主干 `main` 已合入完整 `v2.0` 全维度升级（当前 HEAD 共 444 次提交），`v0.1` 基线由只读标签 `v0.1.0-provincial-backup` 完整保留（可通过 `git log v0.1.0-provincial-backup..main` 逐条审查 32 笔增量演进）。
 
 ---
 
@@ -234,7 +234,7 @@ Vite + React 19 + Tailwind v4、zod（模型输出先过 schema 再入库）、v
 | [docs/screenshots/](docs/screenshots/) | 界面截图（由 `npm run shots` 生成，不是手点的） |
 | [docs/CrossExam-技术文档.pdf](docs/CrossExam-技术文档.pdf) | 技术文档 PDF（≤ 30 页，由 `npm run docs:pdf` 生成） |
 | [docs/tech/](docs/tech/) | 技术文档的 Markdown 源（六章 + 封面） |
-| [docs/video/crossexam-demo.mp4](docs/video/crossexam-demo.mp4) | **演示视频成片**：6 分 22 秒 / 1920×1080 / 30 fps / 41.6 MB，11 段，**逐句字幕**（一句一条、与旁白逐字对应），其中 AI 协同段 2 分 13 秒 |
+| [docs/video/crossexam-demo.mp4](docs/video/crossexam-demo.mp4) | **演示视频成片**：6 分 55 秒 / 1920×1080 / 30 fps / 63.4 MB，11 段，**逐句字幕**（一句一条、与旁白逐字对应），其中 AI 协同段 2 分 31 秒 |
 | [docs/video/script.md](docs/video/script.md) | 演示视频脚本（分镜 + AI 协同段落 + 录制核对表） |
 | [docs/video/preflight.md](docs/video/preflight.md) | 录制前检查（一次录成的 15 项 + 录制参数 + 开拍顺序） |
 | [docs/video/teleprompter.md](docs/video/teleprompter.md) | 提词卡（一屏一句，照念） |

@@ -7,12 +7,12 @@
 
 | # | 要求 | 现状 | 位置 / 命令 |
 | --- | --- | --- | --- |
-| 1 | GitHub / Gitee 公开仓库，**细粒度 commit**（禁止一次性 initial commit） | ✅ 400 余次提交，每次对应一次具体开发动作 | 见第二节「建远端」 |
-| 2 | **≥3 个核心功能迭代的完整 Prompt 链**（提问 → AI 建议 → 如何引导修 Bug） | ✅ 自动导出，64 份快照（其中 58 份分页分片，共约 26.7 MB） | `npm run export:prompt` → `docs/prompt-chain/` |
+| 1 | GitHub / Gitee 公开仓库，**细粒度 commit**（禁止一次性 initial commit） | ✅ 444 次提交（`main` 已合入 `v2.0`，`v0.1` 由只读标签 `v0.1.0-provincial-backup` 保留，Release `v2.0.0` 已附便携包） | 见第二节「建远端」 |
+| 2 | **≥3 个核心功能迭代的完整 Prompt 链**（提问 → AI 建议 → 如何引导修 Bug） | ✅ 自动导出，68 份快照（其中 58 份分页分片，共约 26.7 MB） | `npm run export:prompt` → `docs/prompt-chain/` |
 | 3 | README 10 分钟极速复现指南（环境、依赖、环境变量模板） | ✅ 干净目录实测 99.3 s（同机多次落在 34–157 s） | `README.md` + `.env.example` |
-| 4 | 演示视频 5–8 分钟 1080p，含 **≥2 分钟 AI 协同过程复现** | ✅ `docs/video/crossexam-demo.mp4`：6 分 22 秒 / 1080p / 41.6 MB，AI 协同段 2 分 13 秒 | 成片 `docs/video/`，管线 `tools/video/`（`README.md` 有跑法） |
-| 5 | 技术文档 PDF ≤30 页 | ✅ 30 页（上限 30，**已无余量**；构建自身在超限时失败），一条命令重建 | `npm run docs:pdf` → `docs/CrossExam-技术文档.pdf` |
-| 6 | 作品介绍文档（赛场第 6 栏，单文件 ≤100MB） | ✅ `docs/submission/CrossExam-作品介绍.pdf`：9 页 / 1.5 MB，按平台七条要求逐节对应 | `npm run docs:intro` → `docs/submission/` |
+| 4 | 演示视频 5–8 分钟 1080p，含 **≥2 分钟 AI 协同过程复现** | ✅ `docs/video/crossexam-demo.mp4`：6 分 55 秒 / 1080p / 63.4 MB，AI 协同段 2 分 31 秒 | 成片 `docs/video/`，管线 `tools/video/`（`README.md` 有跑法） |
+| 5 | 技术文档 PDF ≤30 页 | ✅ 23 页（上限 30，余量 7 页；构建自身在超限时失败），一条命令重建 | `npm run docs:pdf` → `docs/CrossExam-技术文档.pdf` |
+| 6 | 作品介绍文档（赛场第 6 栏，单文件 ≤100MB） | ✅ `docs/submission/CrossExam-作品介绍.pdf`：6 页，按平台七条要求逐节对应 | `npm run docs:intro` → `docs/submission/` |
 
 ## 二、建远端仓库（⛔ 需要本人操作）
 
@@ -45,12 +45,16 @@ git push -u origin main
 ## 四、提交前的最后一遍门禁（可自动跑）
 
 ```
-npm run verify        # 五道：类型检查 + 77 个测试文件 / 820 条断言 + 9 项真进程冒烟 + 构建 + 14 项性能预算
-npm run accept        # 验收证据 90 项：全接口矩阵 78 项 + 报告真机 12 项（联网真简历那 32 项要 LLM_API_KEY，见 tools/accept/README.md）
-npm run repro         # 干净目录复现预演，确认评委会看到同一件事（最近一次 99.3 s）
-npm run docs:pdf      # 重建技术文档，确认仍是 30 页、没超上限（已到上限，动正文前先想清楚）
-npm run export:prompt # 刷新 Prompt 链快照，把最后一次迭代也带进去
-git status --porcelain  # 必须为空
+npm run verify                   # 五道：类型检查 + 87 个测试文件 / 947 条断言 + 9 项真进程冒烟 + 构建 + 15 项性能预算
+npm run eval                     # 零依赖离线评测基准：40 黄金样例 / 4 大任务全 1.0000（< 100 ms）
+npm run e2e:ui                   # 195 项真浏览器界面点测 + 控制台 0 报错
+npm run check:docs -- --strict   # 文档口径门禁：提交数 / ADR / 卡带 / Node / 测试文件数与相对链接
+npm run accept                   # 验收证据 90 项：全接口矩阵 78 项 + 报告真机 12 项（联网真简历那 32 项要 LLM_API_KEY，见 tools/accept/README.md）
+npm run repro                    # 干净目录复现预演，确认全新环境复现口径一致（最近一次 99.3 s）
+npm run docs:pdf                 # 重建技术文档，确认 23 页、未超 30 页上限
+npm run docs:intro               # 重建作品介绍 PDF（6 页）
+npm run export:prompt            # 刷新 Prompt 链快照（当前 68 份），把最新迭代也带进去
+git status --porcelain           # 必须为空
 ```
 
 ## 五、这份清单本身也是证据

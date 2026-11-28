@@ -10,8 +10,8 @@
 | # | 交付物 | 文件 / 位置 | 状态 |
 | --- | --- | --- | --- |
 | 1 | **代码仓库（公开）** | https://github.com/yaoyuy/crossexam | ✅ 已推送，无痕窗口可打开；CI 两个 job 全绿 |
-| 2 | **演示视频** | `docs/video/crossexam-demo.mp4`（6 分 22 秒 / 1920×1080 / 30 fps / 41.6 MB / 有声 / 逐句字幕） | ✅ 已在仓库里；41.6 MB 在常见平台限制（50 / 100 MB）之内，可直接上传 |
-| 3 | **作品说明** | `README.md` + `docs/CrossExam-技术文档.pdf`（30 页） | ✅ 两者都在仓库里；README 已填真实 clone 地址 |
+| 2 | **演示视频** | `docs/video/crossexam-demo.mp4`（6 分 55 秒 / 1920×1080 / 30 fps / 63.4 MB / 有声 / 逐句字幕，AI 协同段 2 分 31 秒） | ✅ 已在仓库里；63.4 MB 在 100 MB 平台限制内可直接上传（若遇 50 MB 限制则走网盘链接或二次压制） |
+| 3 | **作品说明** | `README.md` + `docs/CrossExam-技术文档.pdf`（23 页）+ `docs/submission/CrossExam-作品介绍.pdf`（6 页） | ✅ 均已在仓库里；README 已填真实 clone 地址并同步至 `v2.0` |
 
 ## 二、两件加分（不是硬性，但评委爱看）
 
@@ -19,7 +19,7 @@
 | --- | --- | --- |
 | Prompt 链快照 | `docs/prompt-chain/`（68 份，约 26.7 MB） | ✅ 已入库。赛题要「AI 协同过程」，这是最硬的证据 |
 | 脱敏与排除清单 | `tools/dsh-export/export-ignore.txt`（记录会话 id 与排除理由）· `.redact-local.txt`（本地词表，已 gitignore） | ✅ 导出时先按清单跳过无关会话，再把姓名 / 手机号 / 邮箱 / 院校逐字换掉；本次审计后连历史里的旧快照也一并重写了 |
-| 便携版 zip | `dist/portable/crossexam-portable-0.1.0-win-x64.zip`（36 MB） | ⬜ **不进仓库**（太大且可重建）。要发给评委就传 GitHub Release 或网盘，或让评委自己跑 `npm run portable:build` |
+| 便携版 zip | `dist/portable/crossexam-portable-0.1.0-win-x64.zip`（36 MB，已上传 GitHub Release `v2.0.0`） | ✅ **不进仓库**（太大且可重建），已随 Release `v2.0.0` 附件发布，也可自行跑 `npm run portable:build` 重建 |
 
 ## 三、上传 GitHub：已经做完的四步（留档）
 
@@ -39,9 +39,11 @@
 ## 五、上传前的最后一遍（5 分钟）
 
 ```bash
-npm run verify        # 类型检查 + 767 条断言 + 9 项真进程冒烟 + 构建 + 14 项性能预算
-npm run e2e:ui        # 187 项界面点测（可选，慢）
-git status            # 必须只剩你有意要提交的文件
+npm run verify                  # 类型检查 + 87 文件 / 947 条断言 + 9 项真进程冒烟 + 构建 + 15 项性能预算
+npm run eval                    # 零依赖离线评测基准（40 黄金样例 / 4 大任务全 1.0000）
+npm run e2e:ui                  # 195 项真浏览器界面点测（可选，慢）
+npm run check:docs -- --strict  # 文档口径门禁（exit 0）
+git status                      # 必须只剩你有意要提交的文件
 ```
 
 三条判断标准：
@@ -64,9 +66,9 @@ git status            # 必须只剩你有意要提交的文件
 | # | 事项 | 在哪做 | 做完的标志 |
 | --- | --- | --- | --- |
 | 1 | 填仓库简介与 topics | 仓库首页右上 ⚙️ → Description / Topics | 简介一句话（如「多 Agent 对抗式面试沙盘，把简历放到火上烤一遍」），topics 填 `ai-agent` `resume` `interview` `typescript` `vibe-coding` |
-| 2 | 把便携包传到 Release（可选，但很值） | 仓库 → Releases → Draft a new release，tag `v0.1.0`，把 36 MB 的 zip 拖进附件 | 评委不装 Node 也能跑 |
-| 3 | 在参赛平台提交作品 | 大赛提交页 | 三个空各填一个链接：仓库地址、视频（仓库内路径或网盘）、技术文档 PDF |
-| 4 | 视频如需单独上传 | 平台的上传框 | 若平台限 50 MB 以内，直接传 `crossexam-demo.mp4`（41.6 MB）即可 |
+| 2 | 把便携包传到 Release | 仓库 → Releases → `v2.0.0` 附件 `crossexam-portable-0.1.0-win-x64.zip`（36 MB） | 已发布，不装 Node 也能开箱运行 |
+| 3 | 在参赛平台提交作品 | 大赛提交页 | 三个空各填一个链接：仓库地址、视频（仓库内路径或网盘）、技术文档 PDF（23 页）与作品介绍 PDF（6 页） |
+| 4 | 视频如需单独上传 | 平台的上传框 | 当前成片 `crossexam-demo.mp4` 为 63.4 MB：100 MB 限额内可直接上传；若平台限 50 MB 以内请改交网盘链接或按需降码率压制 |
 
 **AI 已做完、留档备查**
 
