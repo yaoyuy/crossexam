@@ -78,7 +78,7 @@ export const TOOL_ITEMS: ToolNavItem[] = [
     id: 'gate-lab',
     label: '意图闸门实验室',
     blurb: 'L1–L4 四层确定性拦截沙盘与 6 个一键攻击用例',
-    keywords: 'gate lab 闸门 拦截 锚定 幻觉 攻击 实验室 评委 沙盒',
+    keywords: 'gate lab 闸门 拦截 锚定 幻觉 攻击 实验室 诊断 沙盒',
     icon: 'lock',
     group: 'sandbox',
   },
@@ -98,7 +98,7 @@ const SANDBOX_TOOLS = TOOL_ITEMS.filter((item) => item.group === 'sandbox');
 /**
  * 左侧栏：Apple HIG 极简侧栏。
  * - 严格保留仅 6 个一级 [data-shot^="nav-"] 主流程按钮，彻底移除同页滚动假子菜单；
- * - 专业工具箱拆分为「内容与求职工具」（默认展开）与「工程验证 · 评委沙盒」（默认折叠）；
+ * - 专业工具箱拆分为「内容与求职工具」（默认展开）与「工程验证 · 诊断沙盒」（默认折叠）；
  * - <1280px 保持 6 项简洁横向条，不溢出。
  */
 export function SideNav(props: {
@@ -214,7 +214,7 @@ export function SideNav(props: {
         ) : null}
       </div>
 
-      {/* 分组二：工程验证 · 评委沙盒（默认折叠） */}
+      {/* 分组二：工程验证 · 诊断沙盒（默认折叠） */}
       <div className="nav-section-divider hidden xl:block" data-tool-group="sandbox">
         <button
           type="button"
@@ -223,7 +223,7 @@ export function SideNav(props: {
           data-tool-group-toggle="sandbox"
           onClick={() => setSandboxOpen((prev) => !prev)}
         >
-          <span>工程验证 · 评委沙盒</span>
+          <span>工程验证 · 诊断沙盒</span>
           <Icon name={sandboxOpen ? 'chevron-down' : 'chevron-right'} size={12} className="opacity-75" />
         </button>
         {sandboxOpen ? (

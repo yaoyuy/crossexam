@@ -92,7 +92,7 @@ function probeCountOf(state: SandboxState, interviewerId: string): number {
 /**
  * 左中栏之间的「过程可见性」面板：
  * 谁在问、问到哪一步、判定分布如何，以及被机制拦下来的东西。
- * 比赛评分里「思考可视化」是明写的加分项，所以这里不做折叠隐藏。
+ * 「思考过程可视化」是核心交互体验要求，所以这里不做折叠隐藏。
  */
 const RUN_MODE_LABEL: Record<LlmMode, string> = {
   replay: '离线回放',

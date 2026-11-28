@@ -320,7 +320,7 @@ export function SettingsPage(props: {
             <p className="mt-1.5 truncate font-mono text-[11px] text-ink-200" title={health?.cassetteDir ?? ''}>
               {health?.cassetteDir ?? '未连接本地服务'}
             </p>
-            <p className="mt-1 text-[11px] text-ink-400">零 Key 离线回放，确保评委机 100% 复现</p>
+            <p className="mt-1 text-[11px] text-ink-400">零 Key 离线回放，开箱即用、结果可复现</p>
           </div>
 
           <div className="rounded-[10px] border border-[var(--cx-hair)] bg-[var(--cx-surface-subtle)] p-3">

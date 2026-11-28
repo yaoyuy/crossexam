@@ -237,7 +237,7 @@ export const LIVE_CONFIG_STEPS: string[] = [
  * 把错误翻成人话。
  * 为什么要有这一层：离线回放撞上 cassette-missing 时，服务端原样推的是
  * 「用途「xxx」的指纹是 digest，请用 CROSSEXAM_MODE=record 联网跑一次把它录下来」——
- * 这句话是说给开发者听的，评委既看不懂，也不知道下一步该点哪里。
+ * 这句话是说给开发者听的，普通用户既看不懂，也不知道下一步该点哪里。
  * 判定顺序：先看结构化 code，再退回关键词——旧服务端只会给文案。
  */
 export function explainRunError(error: RunErrorLike): RunErrorExplain {

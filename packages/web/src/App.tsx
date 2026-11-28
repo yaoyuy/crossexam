@@ -251,7 +251,7 @@ const MODE_CHOICES: { value: LlmMode; label: string; hint: string }[] = [
   {
     value: 'replay',
     label: '离线回放',
-    hint: '读仓库里已经录好的卡带，全程不联网、不需要 API Key：评委克隆下来就能跑，结果可复现。',
+    hint: '读仓库里已经录好的卡带，全程不联网、不需要 API Key：克隆后即可本地零配置运行，结果可复现。',
   },
   {
     value: 'live',
