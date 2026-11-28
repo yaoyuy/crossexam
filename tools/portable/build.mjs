@@ -14,6 +14,7 @@
  *   node_modules/**      四个纯 JS 依赖的闭包；没有一个是需要编译的原生模块
  *   fixtures/llm/**      录好的卡带，断网也能跑完整场
  *   tools/launcher/**    零门槛启动器（找 Edge/Chrome、开 --app 窗口）
+ *   tools/eval/**        零依赖离线评测脚本与黄金基准集（支撑 /api/eval/summary 与离线评测）
  */
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -67,6 +68,9 @@ copy('packages/web/dist', 'packages/web/dist');
 copy('packages/web/package.json', 'packages/web/package.json');
 copy('fixtures/llm', 'fixtures/llm');
 copy('tools/launcher', 'tools/launcher');
+mkdirSync(join(stage, 'tools', 'eval'), { recursive: true });
+copy('tools/eval/run-eval.mjs', 'tools/eval/run-eval.mjs');
+copy('tools/eval/golden-dataset.json', 'tools/eval/golden-dataset.json');
 if (existsSync(join(root, 'LICENSE'))) copy('LICENSE', 'LICENSE');
 
 // 3) 依赖：四个纯 JS 包的闭包 + 工作区内的两个包（Node 解析 @crossexam/* 需要实体目录）
