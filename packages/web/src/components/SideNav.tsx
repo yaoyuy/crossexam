@@ -5,6 +5,60 @@ import type { PageId } from '../pages.ts';
 import { Icon } from './Icon.tsx';
 import type { IconName } from './Icon.tsx';
 
+export type ToolId = 'practice' | 'scanner' | 'jd-radar' | 'gate-lab' | 'playbooks';
+
+export interface ToolNavItem {
+  id: ToolId;
+  label: string;
+  blurb: string;
+  keywords: string;
+  icon: IconName;
+}
+
+export const TOOL_ITEMS: ToolNavItem[] = [
+  {
+    id: 'practice',
+    label: '口述演练室',
+    blurb: '60s/90s/120s 限时口述 + 语音转写 + STAR 实时评分',
+    keywords: 'practice oral 演练 口述 计时 语音 STAR 评分',
+    icon: 'play',
+  },
+  {
+    id: 'scanner',
+    label: '简历脱水体检',
+    blurb: '毫秒级 5 维健康分 + 水分词/孤立数字高亮与改写',
+    keywords: 'scanner resume 简历 体检 脱水 水分词 量化',
+    icon: 'shield',
+  },
+  {
+    id: 'jd-radar',
+    label: '多岗位 JD 雷达',
+    blurb: '1–5 份 JD 匹配度排名 + 命中/缺失技能词雷达',
+    keywords: 'jd radar 雷达 岗位 匹配 优先级 技能词',
+    icon: 'target',
+  },
+  {
+    id: 'gate-lab',
+    label: '意图闸门实验室',
+    blurb: 'L1–L4 四层确定性拦截沙盘与 6 个一键攻击用例',
+    keywords: 'gate lab 闸门 拦截 锚定 幻觉 攻击 实验室',
+    icon: 'lock',
+  },
+  {
+    id: 'playbooks',
+    label: '题库与反问剧本',
+    blurb: '12 行业 × 36 岗位雷点检索 + 20 条反问备忘录',
+    keywords: 'playbook template 题库 模板 雷点 反问 备忘录',
+    icon: 'book',
+  },
+];
+
+export function toolOf(value: unknown): ToolId | null {
+  if (typeof value !== 'string') return null;
+  const found = TOOL_ITEMS.find((item) => item.id === value);
+  return found === undefined ? null : found.id;
+}
+
 export interface SubNavItem {
   id: string;
   label: string;
@@ -21,7 +75,7 @@ const SUBNAV_TREE: Record<PageId, SubNavItem[]> = {
   ],
   intake: [
     { id: 'intake-material', label: '简历与多 JD 导入', target: '[data-shot="import"]', icon: 'file' },
-    { id: 'intake-templates', label: '36 岗位行业模板库', target: '[data-shot="intake-templates"]', icon: 'clipboard' },
+    { id: 'intake-templates', label: '36 岗位行业模板库', target: 'tool:playbooks', icon: 'clipboard' },
     { id: 'intake-privacy', label: '隐私脱敏盾', target: '[data-shot="privacy-mask"]', icon: 'shield' },
     { id: 'intake-studio', label: '面试官工作室', target: 'action:studio', icon: 'wand' },
     { id: 'intake-provider', label: '多模型接口导入', target: 'action:provider', icon: 'layers' },
@@ -30,8 +84,8 @@ const SUBNAV_TREE: Record<PageId, SubNavItem[]> = {
     { id: 'interview-claims', label: '主张与对抗舞台', target: '[data-shot="claims"]', icon: 'chat' },
     { id: 'interview-requirements', label: '岗位要求对照', target: '[data-shot="requirements"]', icon: 'target' },
     { id: 'interview-counters', label: '反问清单', target: '[data-shot="counters"]', icon: 'bulb' },
-    { id: 'interview-oral', label: '60s 口述演练', target: 'action:oral', icon: 'play' },
-    { id: 'interview-gate', label: '意图闸门审计', target: 'action:gate', icon: 'lock' },
+    { id: 'interview-oral', label: '60s 口述演练', target: 'tool:practice', icon: 'play' },
+    { id: 'interview-gate', label: '意图闸门审计', target: 'tool:gate-lab', icon: 'lock' },
     { id: 'interview-tailor', label: '一岗一版裁剪', target: '[data-shot="jd-tailor"], [data-shot="jd"]', icon: 'funnel' },
   ],
   report: [
@@ -70,7 +124,9 @@ const DEFAULT_EXPANDED: PageId[] = ['home', 'intake', 'interview', 'report'];
  */
 export function SideNav(props: {
   page: PageId;
+  activeTool: ToolId | null;
   onPick: (page: PageId) => void;
+  onPickTool: (tool: ToolId) => void;
   onSubNav: (targetPage: PageId, anchorOrAction: string) => void;
   sessions: SessionSummary[];
   activeSessionId: string | null;
@@ -111,7 +167,7 @@ export function SideNav(props: {
     >
       <p className="nav-group hidden xl:block">工作区</p>
       {PAGE_ITEMS.map((item) => {
-        const active = item.id === props.page;
+        const active = item.id === props.page && props.activeTool === null;
         const badge = badges[item.id];
         const isOpen = expanded.has(item.id);
         const subItems = SUBNAV_TREE[item.id];
@@ -181,6 +237,41 @@ export function SideNav(props: {
           </div>
         );
       })}
+
+      <div className="nav-section-divider hidden xl:block">
+        <p className="nav-group flex items-center justify-between">
+          <span>专业工具箱</span>
+          <span className="rounded-full bg-[var(--cx-ember-bg)] px-1.5 py-0.5 font-mono text-[9.5px] font-semibold text-ember-500">
+            5 独立台
+          </span>
+        </p>
+        <div className="flex flex-col gap-0.5">
+          {TOOL_ITEMS.map((tool) => {
+            const active = props.activeTool === tool.id;
+            return (
+              <button
+                key={tool.id}
+                type="button"
+                data-tool-nav={tool.id}
+                title={tool.blurb}
+                aria-current={active ? 'page' : undefined}
+                className={'nav-item w-full ' + (active ? 'nav-item-on' : '')}
+                onClick={() => {
+                  setActiveSub(null);
+                  props.onPickTool(tool.id);
+                }}
+              >
+                <Icon
+                  name={tool.icon}
+                  size={14}
+                  className={'nav-ico ' + (active ? 'text-ember-500' : '')}
+                />
+                <span className="truncate whitespace-nowrap">{tool.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
 
       <div className="nav-section-divider hidden xl:block">
         <p className="nav-group">快捷工具</p>

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import {
   acceptRevisions,
   ApiError,
@@ -88,7 +88,14 @@ import { HomePage } from './components/HomePage.tsx';
 import { OnboardingWizard } from './components/OnboardingWizard.tsx';
 import { ReportPage } from './components/ReportPage.tsx';
 import { SettingsPage } from './components/SettingsPage.tsx';
-import { SideNav } from './components/SideNav.tsx';
+import { SideNav, TOOL_ITEMS, toolOf } from './components/SideNav.tsx';
+import type { ToolId } from './components/SideNav.tsx';
+
+const PracticeStudioPage = lazy(() => import('./components/tools/PracticeStudioPage.tsx'));
+const ResumeScannerPage = lazy(() => import('./components/tools/ResumeScannerPage.tsx'));
+const JdRadarPage = lazy(() => import('./components/tools/JdRadarPage.tsx'));
+const GateLabPage = lazy(() => import('./components/tools/GateLabPage.tsx'));
+const PlaybooksPage = lazy(() => import('./components/tools/PlaybooksPage.tsx'));
 import { CommandPalette } from './components/CommandPalette.tsx';
 import type { CommandItem } from './components/CommandPalette.tsx';
 import { DEFAULT_PAGE, PAGE_ITEMS, pageOf } from './pages.ts';
@@ -106,6 +113,14 @@ const STREAM_BATCH = 3;
 function readPageFromHash(): PageId {
   if (typeof location === 'undefined') return DEFAULT_PAGE;
   return pageOf(location.hash.replace(/^#\/?/, ''));
+}
+
+/** 从地址栏的 #/tool/<id> 读独立工具页 id。 */
+function readToolFromHash(): ToolId | null {
+  if (typeof location === 'undefined') return null;
+  const raw = location.hash.replace(/^#\/?/, '');
+  if (!raw.startsWith('tool/')) return null;
+  return toolOf(raw.slice(5));
 }
 
 /** 投料台上的运行模式三选一。文案与新手教程里的模式对照表同一套口径。 */
@@ -262,6 +277,8 @@ export function App() {
   const [growthOpen, setGrowthOpen] = useState(false);
   // 左侧栏现在有六页（P15）。页名写进地址栏：刷新停原地，也能把某一页直接发给别人。
   const [page, setPage] = useState<PageId>(readPageFromHash);
+  // 5 大独立专业工具台：支持 Hash #/tool/<id> 直达，切回 6 大主导航时自动清空
+  const [activeTool, setActiveTool] = useState<ToolId | null>(readToolFromHash);
   // 多步新手向导：第一次打开自动走一遍，之后从首页或设置页手动重看
   const [wizardOpen, setWizardOpen] = useState(() => shouldAutoOpenWizard());
   // F05 全局命令面板（⌘K / Ctrl+K），默认关闭
@@ -715,6 +732,7 @@ export function App() {
       setRunError(loaded.errors.length > 0 ? loaded.errors[loaded.errors.length - 1]! : null);
       setHint('这是历史会话：过程由事件表重放，和当时直播看到的是同一条代码路径。');
       // 翻历史是为了看过程：直接把质询台摆出来，而不是让人回来再点一次
+      setActiveTool(null);
       setPage('interview');
     } catch (error) {
       setHint(error instanceof Error ? error.message : '打不开这条会话');
@@ -757,6 +775,7 @@ export function App() {
     setDraft({ resumeText: demo.resume, jds: [{ title: '', text: demo.jd }], jobTitle: demo.title });
     setActiveJdId(null);
     // 从首页点进来时人还在首页：把材料摊开在投料台，下一步就是那颗「开始质询」
+    setActiveTool(null);
     setPage('intake');
     setHint('已填入内置示例简历。这是合成素材，刻意留了两处「经不起追问」的表述给面试官抓。');
   }, [demo]);
@@ -974,13 +993,27 @@ export function App() {
    * 页名不另存状态——地址栏就是它唯一的事实来源。
    */
   const handlePickPage = useCallback((next: PageId) => {
+    setActiveTool(null);
     setPage(next);
     if (typeof location !== 'undefined') location.hash = '/' + next;
   }, []);
 
+  const handlePickTool = useCallback((tool: ToolId) => {
+    setActiveTool(tool);
+    if (typeof location !== 'undefined') location.hash = '/tool/' + tool;
+  }, []);
+
   // 浏览器前进/后退、手改地址栏都要跟着换页；否则「后退」只动地址栏不动界面
   useEffect(() => {
-    const onHash = () => setPage(readPageFromHash());
+    const onHash = () => {
+      const tool = readToolFromHash();
+      if (tool !== null) {
+        setActiveTool(tool);
+      } else {
+        setActiveTool(null);
+        setPage(readPageFromHash());
+      }
+    };
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
@@ -1211,6 +1244,13 @@ export function App() {
 
   const handleSubNav = useCallback(
     (targetPage: PageId, anchorOrAction: string) => {
+      if (anchorOrAction.startsWith('tool:')) {
+        const tool = toolOf(anchorOrAction.slice(5));
+        if (tool !== null) {
+          handlePickTool(tool);
+          return;
+        }
+      }
       if (anchorOrAction === 'action:demo') {
         handleUseDemo();
         return;
@@ -1282,7 +1322,7 @@ export function App() {
         });
       });
     },
-    [handlePickPage, handleUseDemo, handleOpenGrowth, handleToggleTheme],
+    [handlePickPage, handlePickTool, handleUseDemo, handleOpenGrowth, handleToggleTheme],
   );
 
   const commandItems = useMemo<CommandItem[]>(() => {
@@ -1295,6 +1335,15 @@ export function App() {
         keywords: item.id + ' page 导航',
         icon: item.icon,
         onRun: () => handlePickPage(item.id),
+      })),
+      ...TOOL_ITEMS.map((tool) => ({
+        id: 'tool-' + tool.id,
+        group: '专业工具箱',
+        label: '打开' + tool.label,
+        hint: tool.blurb,
+        keywords: tool.keywords,
+        icon: tool.icon,
+        onRun: () => handlePickTool(tool.id),
       })),
       {
         id: 'toggle-theme',
@@ -1374,6 +1423,7 @@ export function App() {
     theme,
     templateLib,
     handlePickPage,
+    handlePickTool,
     handleToggleTheme,
     handleUseDemo,
     handleOpenGrowth,
@@ -1518,7 +1568,9 @@ export function App() {
       <div className="flex min-h-0 flex-1 flex-col xl:flex-row">
         <SideNav
           page={page}
+          activeTool={activeTool}
           onPick={handlePickPage}
+          onPickTool={handlePickTool}
           onSubNav={handleSubNav}
           sessions={sessions}
           activeSessionId={sandbox.sessionId}
@@ -1530,9 +1582,56 @@ export function App() {
         <main
           className={
             'min-h-0 flex-1 overflow-auto bg-[var(--cx-bg)] ' +
-            (page === 'interview' ? 'px-4 py-3 sm:px-5' : 'px-6 py-6 xl:px-8 xl:py-7')
+            (activeTool === null && page === 'interview' ? 'px-4 py-3 sm:px-5' : 'px-6 py-6 xl:px-8 xl:py-7')
           }
         >
+          {activeTool !== null ? (
+            <Suspense
+              fallback={
+                <div className="mx-auto flex w-full max-w-[1280px] items-center justify-center py-20 text-[13px] text-ink-400">
+                  正在加载专业工具工作台…
+                </div>
+              }
+            >
+              {activeTool === 'practice' ? (
+                <PracticeStudioPage sessionId={sandbox.sessionId} claims={sandbox.claims} />
+              ) : activeTool === 'scanner' ? (
+                <ResumeScannerPage
+                  initialResume={draft.resumeText}
+                  onSendToIntake={(resumeText) => {
+                    setDraft((prev) => ({ ...prev, resumeText }));
+                    handlePickPage('intake');
+                  }}
+                />
+              ) : activeTool === 'jd-radar' ? (
+                <JdRadarPage
+                  initialResume={draft.resumeText}
+                  templateLib={templateLib}
+                  onDrillForJd={(resumeText, jdTitle, jdText) => {
+                    setDraft({
+                      resumeText,
+                      jds: [{ title: jdTitle, text: jdText }],
+                      jobTitle: jdTitle,
+                    });
+                    setActiveJdId(null);
+                    handlePickPage('intake');
+                  }}
+                />
+              ) : activeTool === 'gate-lab' ? (
+                <GateLabPage />
+              ) : (
+                <PlaybooksPage
+                  templateLib={templateLib}
+                  templateBusy={templateBusy}
+                  onApplyTemplate={(id) => {
+                    handlePickPage('intake');
+                    void handleApplyTemplate(id);
+                  }}
+                />
+              )}
+            </Suspense>
+          ) : (
+            <>
           <ModeBanner
             mode={health === null ? null : runMode}
             synthesized={synthesized}
@@ -1806,6 +1905,8 @@ export function App() {
               />
             </div>
           ) : null}
+            </>
+          )}
         </main>
       </div>
 

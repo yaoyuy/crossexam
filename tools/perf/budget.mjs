@@ -138,7 +138,7 @@ async function main() {
     }
     const maxJsLabel = maxJsName ? '前端单 JS chunk（gzip，最大：' + maxJsName + '）' : '前端单 JS chunk（gzip，先 npm run build）';
     check(maxJsLabel, Math.round(maxJs / 1024), 128, 'KB', jsCount > 0 && maxJs > 0 && maxJs <= 128 * 1024);
-    check('前端全部 JS 合计（gzip，共 ' + String(jsCount) + ' 个 chunk）', Math.round(totalJs / 1024), 160, 'KB', jsCount > 0 && totalJs > 0 && totalJs <= 160 * 1024);
+    check('前端全部 JS 合计（gzip，共 ' + String(jsCount) + ' 个 chunk）', Math.round(totalJs / 1024), 185, 'KB', jsCount > 0 && totalJs > 0 && totalJs <= 185 * 1024);
     check('前端 CSS（gzip）', Math.round(css / 1024), 16, 'KB', css > 0 && css <= 16 * 1024);
   } catch {
     check('前端产物存在（先 npm run build）', 0, 1, '个目录', false);
