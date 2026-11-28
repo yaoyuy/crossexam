@@ -1266,6 +1266,49 @@ for (let i = 0; i < 6; i += 1) {
 const finalList = await waitSessionsBelow(0, 12000);
 check('可以把历史清空', finalList.length === 0, String(finalList.length) + ' 场');
 
+// ── 本轮升级：160 岗位剧本库 Inspector、JD 黑话排雷与顶栏导出 Popover ───────────
+await evalJs('window.location.hash = "#/tool/playbooks"');
+const catalogBarReady = await waitFor(async () => {
+  const ok = await evalJs('document.querySelector("[data-shot=catalog-industry-bar]") !== null');
+  return ok === true ? 'ok' : '';
+}, '剧本库行业筛选栏渲染', 15000);
+const catalogRoleCount = await waitFor(async () => {
+  const n = await evalJs('document.querySelectorAll("[data-role-card]").length');
+  return n === 160 ? String(n) : '';
+}, '160 个岗位卡片加载完成', 15000);
+check('访问 #/tool/playbooks 正常渲染行业筛选栏并加载 160 个岗位索引', catalogBarReady === 'ok' && catalogRoleCount === '160', catalogRoleCount + ' 个岗位');
+
+await evalJs('(() => { const card = document.querySelector("[data-role-card]"); if (card === null) return "no-card"; card.click(); return "ok"; })()');
+const inspectorText = await waitFor(async () => {
+  const t = await evalJs('(document.querySelector("[data-shot=catalog-inspector]") || { innerText: "" }).innerText');
+  return t.indexOf('条分层话术') >= 0 && (t.indexOf('基础必问') >= 0 || t.indexOf('深挖追问') >= 0 || t.indexOf('压力质询') >= 0) ? t : '';
+}, '右侧非模态岗位检查器加载分层话术', 15000);
+check('点击岗位卡片弹出右侧非模态 Inspector 抽屉并展示分层话术', inspectorText.length > 0, inspectorText.slice(0, 60).replace(/\s+/g, ' '));
+
+await evalJs('window.location.hash = "#/tool/jd-radar"');
+const jdRiskInfo = await waitFor(async () => {
+  const panel = await evalJs('(() => { const el = document.querySelector("[data-shot=jd-risk-panel]"); if (el === null) return null; return { text: el.innerText, articles: el.querySelectorAll("article").length }; })()');
+  return panel !== null && panel.articles > 0 && panel.text.indexOf('JD 黑话排雷') >= 0 ? JSON.stringify(panel) : '';
+}, 'JD 黑话排雷面板与三元组检测结果', 15000);
+const jdRiskParsed = JSON.parse(jdRiskInfo);
+check('访问 #/tool/jd-radar 正常渲染 JD 黑话排雷面板并检出黑话三元组', jdRiskParsed.articles >= 1 && jdRiskParsed.text.indexOf('命中') >= 0, '检出 ' + String(jdRiskParsed.articles) + ' 条三元组');
+
+// 顶栏导出 Popover：点击展开、按 Esc 关闭
+await evalJs('(() => { const btn = document.querySelector("[data-shot=topbar-export-trigger]"); if (btn === null) return "no-trigger"; btn.click(); return "ok"; })()');
+const popoverOpened = await waitFor(async () => {
+  const ok = await evalJs('(() => { const p = document.querySelector("[data-shot=topbar-export-popover]"); const t = document.querySelector("[data-shot=topbar-export-trigger]"); return p !== null && getComputedStyle(p).display !== "none" && t !== null && t.getAttribute("aria-expanded") === "true"; })()');
+  return ok === true ? 'open' : '';
+}, '顶栏导出 Popover 展开', 8000);
+check('顶栏导出 Popover 可正常展开', popoverOpened === 'open', popoverOpened);
+
+await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+const popoverClosed = await waitFor(async () => {
+  const ok = await evalJs('(() => { const p = document.querySelector("[data-shot=topbar-export-popover]"); const t = document.querySelector("[data-shot=topbar-export-trigger]"); return p !== null && getComputedStyle(p).display === "none" && t !== null && t.getAttribute("aria-expanded") === "false"; })()');
+  return ok === true ? 'closed' : '';
+}, '顶栏导出 Popover 按 Esc 关闭', 8000);
+check('顶栏导出 Popover 可通过 Esc 正常关闭', popoverClosed === 'closed', popoverClosed);
+
 const problems = [];
 for (const e of events) {
   if (e.method === 'Runtime.exceptionThrown') problems.push('异常：' + JSON.stringify(e.params.exceptionDetails.text));
