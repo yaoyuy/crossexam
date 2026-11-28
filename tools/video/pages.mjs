@@ -77,17 +77,17 @@ const page = (title, body) => `<!doctype html><html lang="zh-CN"><head><meta cha
 
 const files = {};
 
-files.b6 = page('省赛到国赛演进', `
-<div class="kicker">六 · AI 协同：省赛 → 国赛二次演进</div>
+files.b6 = page('从 v0.1 到 v2 演进', `
+<div class="kicker">六 · AI 协同：从 v0.1 到 v2 架构演进</div>
 <h1>${esc(commitCount)} 次细粒度提交 · 64 份自动导出 Prompt 链</h1>
-<p class="lead">完整保留省赛基线 <b>main</b> 与只读标签 <b>v0.1.0-provincial-backup</b>；国赛二期在 <b>feat/national-v2</b> 推进，64 份会话快照（26.7 MB）由 <code>npm run export:prompt</code> 自动脱敏分页导出。</p>
+<p class="lead">完整保留 <b>v0.1.0</b> 基线与只读标签，在 <b>v2</b> 开发分支以细粒度提交持续演进；64 份会话快照（26.7 MB）由 <code>npm run export:prompt</code> 自动脱敏分页导出。</p>
 <div class="cols">
   <div class="panel">
     <h2>Git 演进基线与最近提交</h2>
     <div class="term">
       <div class="bar"><span class="dot"></span><span class="dot"></span><span class="dot"></span></div>
       <div class="line cmd">$ git tag -l &amp;&amp; git log --oneline -n 8</div>
-      <div class="line ok">v0.1.0 · v0.1.0-provincial-backup（省赛只读基线）</div>
+      <div class="line ok">v0.1.0（初始基线只读标签）</div>
       ${branchLines.map((l) => '<div class="line">' + esc(l) + '</div>').join('\n      ')}
     </div>
     <p class="tag">每一次需求拆解、踩坑回退与架构重构均对应真实提交哈希。</p>
@@ -98,8 +98,8 @@ files.b6 = page('省赛到国赛演进', `
 <span class="k">快照总量</span>: <span class="s">64 份（26.7 MB，含 58 份分页对话）</span>
 <span class="k">导出命令</span>: <span class="s">npm run export:prompt</span>
 <span class="k">脱敏策略</span>: 自动擦除 API Key / 本机路径 / 个人隐私
-<span class="k">建筑决策</span>: <span class="s">34 篇 ADR + findings.md 真实踩坑账本</span></pre></div>
-    <p class="tag">不是事后补写的作文，评审可按时间线逐轮核对人机协作轨迹。</p>
+<span class="k">架构决策</span>: <span class="s">34 篇 ADR + findings.md 真实踩坑账本</span></pre></div>
+    <p class="tag">不是事后补写的总结，可按时间线逐轮回溯人机协作轨迹。</p>
   </div>
 </div>
 <div class="foot">每一次迭代都有提交、有日志、有回溯证据。</div>
@@ -108,7 +108,7 @@ files.b6 = page('省赛到国赛演进', `
 files.b7 = page('锚定与 factGuard 演进', `
 <div class="kicker">七 · AI 协同：证据锚定 → factGuard 防偷换</div>
 <h1>从「不信模型坐标」到「防主语偷换与单位换算」</h1>
-<p class="lead">确定性护栏历经两轮真实对抗演进：省赛解决<b>字符偏移漂移</b>，国赛二期补齐<b>指标主语绑定</b>与<b>等价单位换算</b>。</p>
+<p class="lead">确定性护栏历经两轮真实对抗演进：<b>v0.1</b> 解决<b>字符偏移漂移</b>，<b>v2</b> 补齐<b>指标主语绑定</b>与<b>等价单位换算</b>。</p>
 <div class="cols">
   <div class="panel">
     <h2>迭代一：anchor.ts 引文回原文重定位</h2>
@@ -203,8 +203,8 @@ files.b9 = page('160 岗位分片与 eval 评测', `
 <div class="foot">AI 协同不是玄学：每一项能力都有定量基准可复现。</div>
 `);
 
-files.b10 = page('工程门禁与 10 分钟可复现', `
-<div class="kicker">十 · 工程质量与 10 分钟可复现</div>
+files.b10 = page('工程门禁与离线复现', `
+<div class="kicker">十 · 工程质量与零依赖离线复现</div>
 <h1>五道提交门禁全绿 · 99.3 秒干净环境复现</h1>
 <div class="stats">
   <div class="stat"><div class="n">947</div><div class="l">87 文件 Vitest 单测断言</div></div>
@@ -239,7 +239,7 @@ files.b11 = page('结语', `
   <div>迭代有评测<span>40 样例 eval 全 1.0000，947 单测 + 195 E2E</span></div>
   <div>过程可复现<span>${esc(commitCount)} 提交 + 64 份 Prompt 链，99.3s 干净复现</span></div>
 </div>
-<div class="foot" style="margin-top:84px">CrossExam 质询室 · 多 Agent 对抗式面试沙盘 · 国赛二期参赛作品</div>
+<div class="foot" style="margin-top:84px">CrossExam 质询室 · 多 Agent 对抗式面试沙盘</div>
 `);
 
 for (const [id, html] of Object.entries(files)) {
